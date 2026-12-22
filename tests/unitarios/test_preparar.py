@@ -99,3 +99,15 @@ def test_consulta_los_modelos_por_http():
     servidor.shutdown()
     servidor.server_close()
     assert preparar.modelos_de_ollama("http://127.0.0.1:9") is None
+
+
+def test_reintenta_una_descarga_interrumpida():
+    fallos = [OSError("corte"), OSError("corte")]
+
+    def descargar():
+        if fallos:
+            raise fallos.pop()
+
+    preparar.reintentar(descargar, intentos=3, pausa=0)
+    with pytest.raises(preparar.Fallo, match="sin red"):
+        preparar.reintentar(lambda: (_ for _ in ()).throw(OSError("sin red")), 2, 0)

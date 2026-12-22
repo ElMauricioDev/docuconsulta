@@ -146,16 +146,35 @@ def iniciar_ollama(programa: str, url: str, espera: float = 40) -> list[str]:
     raise Fallo("Ollama no respondió a tiempo.")
 
 
-def preparar_modelos_de_busqueda(embeddings: str, reordenador: str, instalar: bool) -> bool:
+def modelo_descargado(modelo: str) -> bool:
     from huggingface_hub import try_to_load_from_cache
 
-    def descargado(modelo: str) -> bool:
-        if Path(modelo).is_dir():
-            return True
-        archivos = ("model.safetensors", "pytorch_model.bin")
-        return any(isinstance(try_to_load_from_cache(modelo, a), str) for a in archivos)
+    from docuconsulta.modelos import REVISIONES
 
-    faltan = [m for m in (embeddings, reordenador) if not descargado(m)]
+    if Path(modelo).is_dir():
+        return True
+    revision = REVISIONES.get(modelo)
+    archivos = ("model.safetensors", "pytorch_model.bin")
+    return any(
+        isinstance(try_to_load_from_cache(modelo, a, revision=revision), str) for a in archivos
+    )
+
+
+def reintentar(accion, intentos: int = 10, pausa: float = 5) -> None:
+    """Repite una descarga interrumpida; cada intento continúa donde quedó el anterior."""
+    for intento in range(1, intentos + 1):
+        try:
+            accion()
+            return
+        except Exception as e:  # cada librería de red lanza sus propios errores
+            if intento == intentos:
+                raise Fallo(f"No se pudo descargar: {e}") from e
+            informar("..", f"La descarga se interrumpió. Reintento {intento} de {intentos - 1}.")
+            time.sleep(pausa)
+
+
+def preparar_modelos_de_busqueda(embeddings: str, reordenador: str, instalar: bool) -> bool:
+    faltan = [m for m in (embeddings, reordenador) if not modelo_descargado(m)]
     if faltan:
         informar("--", f"Modelos de búsqueda por descargar: {', '.join(faltan)}")
         if not instalar:
@@ -163,19 +182,18 @@ def preparar_modelos_de_busqueda(embeddings: str, reordenador: str, instalar: bo
         informar("..", "Descargando modelos de búsqueda (cerca de 1 GB en total)")
         from docuconsulta.modelos import EmbedderLocal, ReordenadorLocal
 
-        try:
-            if embeddings in faltan:
-                EmbedderLocal(embeddings).codificar(["prueba"])
-            if reordenador in faltan:
-                ReordenadorLocal(reordenador).puntuar("prueba", ["prueba"])
-        except (OSError, ValueError) as e:
-            raise Fallo(f"No se pudieron descargar los modelos de búsqueda: {e}") from e
+        if embeddings in faltan:
+            reintentar(lambda: EmbedderLocal(embeddings).codificar(["prueba"]))
+        if reordenador in faltan:
+            reintentar(lambda: ReordenadorLocal(reordenador).puntuar("prueba", ["prueba"]))
     informar("OK", "Modelos de búsqueda")
     return True
 
 
 def main(argumentos: list[str]) -> int:
     instalar = "--revisar" not in argumentos
+    # El protocolo de descarga alternativo se queda detenido en conexiones lentas.
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     try:
         if not preparar_librerias(instalar):
             return 1
