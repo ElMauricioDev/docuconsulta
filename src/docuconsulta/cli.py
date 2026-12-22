@@ -53,18 +53,25 @@ def _direccion(args: argparse.Namespace, config: Config) -> tuple[str, int, str]
     return host, puerto, f"http://{host}:{puerto}"
 
 
-def _puerto_libre(args: argparse.Namespace) -> bool:
-    """Evita abrir dos veces el sistema: la base de datos admite un solo proceso."""
-    host, puerto, direccion = _direccion(args, Config())
-    with socket.socket() as prueba:
-        if prueba.connect_ex((host, puerto)) != 0:
-            return True
-    if not _ya_esta_abierto(direccion):
-        raise ErrorAplicacion(f"Otro programa usa el puerto {puerto}. Elige otro con --puerto.")
-    print(f"DocuConsulta ya está abierto en {direccion}")
-    if args.abrir:
-        webbrowser.open(direccion)
-    return False
+def _elegir_puerto(args: argparse.Namespace) -> bool:
+    """Busca un puerto libre. Devuelve ``False`` si el sistema ya está abierto.
+
+    No se abre dos veces porque la base de datos admite un solo proceso.
+    """
+    host, inicial, _ = _direccion(args, Config())
+    # Un puerto pedido de forma explícita no se cambia por otro.
+    for puerto in [inicial] if args.puerto else range(inicial, min(inicial + 20, 65536)):
+        with socket.socket() as prueba:
+            if prueba.connect_ex((host, puerto)) != 0:
+                args.puerto = puerto
+                return True
+        direccion = f"http://{host}:{puerto}"
+        if _ya_esta_abierto(direccion):
+            print(f"DocuConsulta ya está abierto en {direccion}")
+            if args.abrir:
+                webbrowser.open(direccion)
+            return False
+    raise ErrorAplicacion(f"Otro programa usa el puerto {puerto}. Elige otro con --puerto.")
 
 
 def _servir(a: Asistente, args: argparse.Namespace) -> int:
@@ -156,7 +163,7 @@ def crear_parser() -> argparse.ArgumentParser:
     p.add_argument("--host")
     p.add_argument("--puerto", type=int)
     p.add_argument("--abrir", action="store_true", help="abre el navegador al iniciar")
-    p.set_defaults(accion=_servir, previa=_puerto_libre)
+    p.set_defaults(accion=_servir, previa=_elegir_puerto)
 
     p = ordenes.add_parser("cargar", help="indexa archivos o carpetas")
     p.add_argument("coleccion")

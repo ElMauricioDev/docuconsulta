@@ -1,6 +1,8 @@
+import socket
+
 import pytest
 
-from docuconsulta.cli import _precargar, main
+from docuconsulta.cli import _elegir_puerto, _precargar, crear_parser, main
 from docuconsulta.errores import ErrorModelo
 
 
@@ -39,3 +41,17 @@ def test_si_falta_ollama_el_servidor_avisa_y_continua(asistente, monkeypatch, ca
     monkeypatch.setattr(asistente.llm, "generar", falla)
     _precargar(asistente)
     assert "Aviso: Ollama no responde" in capsys.readouterr().err
+
+
+def test_si_otro_programa_usa_el_puerto_pasa_al_siguiente(monkeypatch, capsys):
+    with socket.socket() as otro:
+        otro.bind(("127.0.0.1", 0))
+        otro.listen()
+        ocupado = otro.getsockname()[1]
+        monkeypatch.setenv("DOCUCONSULTA_PUERTO", str(ocupado))
+        args = crear_parser().parse_args(["servir"])
+        assert _elegir_puerto(args)
+        assert args.puerto > ocupado
+        # Si el puerto se pidió de forma explícita, se avisa en lugar de cambiarlo.
+        assert main(["servir", "--puerto", str(ocupado)]) == 1
+    assert "Otro programa usa el puerto" in capsys.readouterr().err
