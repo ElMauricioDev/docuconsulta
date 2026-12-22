@@ -34,7 +34,7 @@ function Comparar() {
       <h2>1. Preguntas con respuesta conocida</h2>
       <p>Un CSV con las columnas <code>pregunta</code> y <code>documento</code>, el archivo que contiene la respuesta.</p>
       <div class="acciones">
-        <${Boton} icono="bien" onClick=${async () => ponerCsv({ nombre: "Preguntas del ejemplo", texto: await motor.preguntasEjemplo() })}>Usar las del ejemplo<//>
+        ${elegida.incluida && html`<${Boton} icono="bien" onClick=${async () => ponerCsv({ nombre: `Preguntas de ${elegida.titulo}`, texto: await (await fetch(`recursos/${elegida.incluida}-preguntas.csv`)).text() })}>Usar las incluidas<//>`}
         <label class="boton"><${Icono} n="subir" /><span>Subir CSV</span>
           <input type="file" accept=".csv" class="oculto" onChange=${async (e) => { const a = e.target.files[0]; if (a) ponerCsv({ nombre: a.name, texto: await a.text() }); e.target.value = ""; }} />
         </label>
@@ -117,7 +117,7 @@ export function Evaluacion() {
   const { motor, elegida, ir } = usarApp();
   const [pestana, cambiar] = useState("comparar");
   if (!elegida?.documentos) {
-    return html`<${Vacio} titulo="Necesitas una colección con documentos" acciones=${html`<${Boton} tipo="principal" icono="tutorial" onClick=${() => ir("tutorial")}>Cargar el ejemplo<//>`}>
+    return html`<${Vacio} titulo="Necesitas una colección con documentos" acciones=${html`<${Boton} tipo="principal" icono="biblioteca" onClick=${() => ir("biblioteca")}>Ir a la biblioteca<//>`}>
       La evaluación mide qué forma de búsqueda encuentra mejor tus documentos.
     <//>`;
   }

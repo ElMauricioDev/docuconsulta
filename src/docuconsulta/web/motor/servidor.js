@@ -29,8 +29,14 @@ export class MotorServidor {
   documentos = async (id) => (await pedir(`colecciones/${id}/documentos`)).json();
   eliminarDocumento = (id, doc) =>
     pedir(`colecciones/${id}/documentos/${doc}`, { method: "DELETE" });
-  cargarEjemplo = async () => (await pedir("ejemplo", { method: "POST" })).json();
-  preguntasEjemplo = async () => (await fetch("recursos/epidemiologia-preguntas.csv")).text();
+  reponerIncluidas = () => pedir("incluidas", { method: "POST" });
+  papelera = async () => (await pedir("papelera")).json();
+  vaciarPapelera = () => pedir("papelera", { method: "DELETE" });
+  restaurarColeccion = async (id) =>
+    (await pedir(`papelera/${id}/restaurar`, { method: "POST" })).json();
+  borrarDefinitivamente = (id) => pedir(`papelera/${id}`, { method: "DELETE" });
+  /** Las colecciones incluidas se instalan en segundo plano la primera vez. */
+  preparando = async () => (await (await pedir("salud")).json()).preparando;
   prepararVectores = async () => {};
 
   async subir(id, archivo) {

@@ -32,6 +32,7 @@ const TRAZOS = {
   subir: "M12 16V5M7 9.500 12 4.500l5 5M5 19.500h14",
   borrar: "M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5",
   mas: "M12 5v14M5 12h14",
+  restaurar: "M4 9h10a5.500 5.500 0 0 1 0 11H9M4 9l4.500-4.500M4 9l4.500 4.500",
   atras: "M19 12H6M11.500 6 5.500 12l6 6",
   abajo: "M6 9.500 12 15.500l6-6",
   bien: "M5 12.500 10 17.500 19.500 7",
@@ -123,6 +124,14 @@ export function Vacio({ titulo, children, acciones }) {
     </div>
   `;
 }
+
+export const Preparando = () => html`
+  <div class="vacio">
+    <span class="giro" />
+    <h2>Preparando tus colecciones</h2>
+    <p>Solo ocurre la primera vez.</p>
+  </div>
+`;
 
 export function Confirmar({ titulo, children, accion, alConfirmar, alCerrar }) {
   const dialogo = useRef();

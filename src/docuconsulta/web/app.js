@@ -19,7 +19,7 @@ const VISTAS = [
 ];
 
 const rutaActual = () => {
-  const id = location.hash.slice(2);
+  const id = location.hash.slice(2).split("/")[0];
   return VISTAS.some(([v]) => v === id) ? id : "inicio";
 };
 
@@ -61,14 +61,17 @@ function Aplicacion() {
   const [idElegida, ponerElegida] = useState(localStorage.getItem("coleccion"));
   const [modelo, ponerModelo] = useState({ estado: "sin-cargar" });
   const [avisos, ponerAvisos] = useState([]);
+  const [catalogo, ponerCatalogo] = useState([]);
+  const [preparando, ponerPreparando] = useState(true);
   const [tema, ponerTema] = useState(document.documentElement.dataset.tema);
   const conversaciones = useRef(new Map());
   const principal = useRef();
 
-  const avisar = useCallback((texto, tipo = "bien") => {
+  const quitarAviso = (id) => ponerAvisos((a) => a.filter((x) => x.id !== id));
+  const avisar = useCallback((texto, tipo = "bien", accion = null) => {
     const id = crypto.randomUUID();
-    ponerAvisos((a) => [...a.slice(-2), { id, texto, tipo }]);
-    setTimeout(() => ponerAvisos((a) => a.filter((x) => x.id !== id)), tipo === "mal" ? 7000 : 3500);
+    ponerAvisos((a) => [...a.slice(-2), { id, texto, tipo, accion }]);
+    setTimeout(() => quitarAviso(id), tipo === "mal" || accion ? 8000 : 3500);
   }, []);
 
   useEffect(() => {
@@ -99,13 +102,28 @@ function Aplicacion() {
     }
   }, [motor]);
 
-  useEffect(() => void (motor && recargar()), [motor]);
-
-  // Al cambiar la colección o su contenido se completan los vectores que falten.
   useEffect(() => {
-    if (!motor || !elegida?.fragmentos) return;
+    if (!motor) return;
+    fetch("recursos/colecciones.json").then((r) => r.json()).then(ponerCatalogo, () => {});
+    let vigente = true;
+    (async () => {
+      let falta = true;
+      while (vigente && falta) {
+        falta = (await motor.preparando?.().catch(() => false)) ?? false;
+        await recargar();
+        ponerPreparando(falta);
+        if (falta) await new Promise((r) => setTimeout(r, 1200));
+      }
+    })();
+    return () => (vigente = false);
+  }, [motor]);
+
+  // El modelo pesa: solo se descarga al entrar en una sección que busca.
+  const necesitaBuscar = vista === "conversacion" || vista === "evaluacion";
+  useEffect(() => {
+    if (!motor || !necesitaBuscar || !elegida?.fragmentos) return;
     motor.prepararVectores(elegida.id).catch(() => {});
-  }, [motor, elegida?.id, elegida?.fragmentos]);
+  }, [motor, necesitaBuscar, elegida?.id, elegida?.fragmentos]);
 
   const alternarTema = () => {
     const nuevo = tema === "oscuro" ? "claro" : "oscuro";
@@ -120,7 +138,7 @@ function Aplicacion() {
   const indice = VISTAS.findIndex(([v]) => v === vista);
   const Vista = VISTAS[indice][3];
   const app = {
-    motor, modelo, colecciones, elegida, elegir, recargar, avisar, ir,
+    motor, modelo, catalogo, preparando, colecciones, elegida, elegir, recargar, avisar, ir,
     conversaciones: conversaciones.current,
   };
   return html`
@@ -144,7 +162,7 @@ function Aplicacion() {
       <main ref=${principal}><${Vista} key=${vista} /></main>
       <div class="avisos" role="status" aria-live="polite">
         ${avisos.map(
-          (a) => html`<p key=${a.id} class=${`aviso ${a.tipo}`}><${Icono} n=${a.tipo} />${a.texto}</p>`,
+          (a) => html`<p key=${a.id} class=${`aviso ${a.tipo}`}><${Icono} n=${a.tipo} /><span>${a.texto}</span>${a.accion && html`<button type="button" onClick=${() => { quitarAviso(a.id); a.accion.hacer(); }}>${a.accion.nombre}</button>`}</p>`,
         )}
       </div>
     <//>

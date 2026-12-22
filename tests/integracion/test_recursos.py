@@ -3,10 +3,13 @@
 import re
 from pathlib import Path
 
-from docuconsulta.api import RECURSOS, WEB
+import pytest
+
+from docuconsulta.api import WEB
 from docuconsulta.cargadores import CARGADORES
 from docuconsulta.config import Config
 from docuconsulta.evaluacion import leer_casos
+from docuconsulta.incluidas import RECURSOS, catalogo
 from docuconsulta.tipos import Estrategia
 
 RAIZ = Path(__file__).parents[2]
@@ -16,10 +19,14 @@ def leer(ruta: Path) -> str:
     return ruta.read_text(encoding="utf-8")
 
 
-def test_las_preguntas_de_ejemplo_apuntan_a_documentos_existentes():
-    casos = leer_casos(leer(RECURSOS / "epidemiologia-preguntas.csv"))
-    existentes = {r.name for r in (RECURSOS / "epidemiologia").glob("*.md")}
+@pytest.mark.parametrize("datos", catalogo(), ids=lambda d: d["carpeta"])
+def test_las_colecciones_incluidas_estan_completas(datos):
+    existentes = {r.name for r in (RECURSOS / datos["carpeta"]).glob("*")}
+    assert set(datos["documentos"]) == existentes
+    casos = leer_casos(leer(RECURSOS / f"{datos['carpeta']}-preguntas.csv"))
     assert set().union(*(c.esperados for c in casos)) == existentes
+    assert len(datos["sugerencias"]) == 3
+    assert "ejemplo" not in datos["titulo"].lower()
 
 
 def test_la_documentacion_menciona_formatos_estrategias_y_secciones():

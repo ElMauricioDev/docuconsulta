@@ -7,11 +7,16 @@ import { dividir, oraciones } from "./fragmentador.js";
 import { LECTORES, leer } from "./lectores.js";
 import { temaEnCurso } from "./memoria.js";
 
-const EJEMPLO = "Ejemplo: Epidemiología";
 const CANDIDATOS = 20;
 const LOTE = 8;
 
 const resultado = (fragmento, puntaje) => ({ fragmento, puntaje });
+async function descargar(ruta) {
+  const r = await fetch(`recursos/${ruta}`);
+  if (!r.ok) throw new Error("No se pudieron descargar las colecciones incluidas.");
+  return r;
+}
+
 const coseno = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
 
 async function huella(datos) {
@@ -65,6 +70,7 @@ class Modelo {
       if (this.estado !== "listo") this.#cambiar("listo");
       return vectores;
     } catch (e) {
+      console.warn("No se pudo usar el modelo de búsqueda:", e.message);
       this.#cambiar("fallo");
       throw e;
     }
@@ -77,40 +83,79 @@ export class MotorNavegador {
   formatos = Object.keys(LECTORES);
   #cache = new Map();
   #preparando = new Map();
+  #instalacion;
 
   constructor(avisarModelo = () => {}) {
     this.modelo = new Modelo(avisarModelo);
   }
 
   async colecciones() {
+    await (this.#instalacion ??= this.#instalar().catch(() => {}));
+    const lista = await this.#listar();
+    return lista.filter((c) => !c.eliminada).sort((a, b) => a.titulo.localeCompare(b.titulo));
+  }
+
+  async #listar() {
     const [colecciones, documentos] = await Promise.all([
       almacen.listar("colecciones"),
       almacen.listar("documentos"),
     ]);
-    return colecciones
-      .map((c) => {
-        const suyos = documentos.filter((d) => d.coleccion === c.id);
-        const fragmentos = suyos.reduce((n, d) => n + d.fragmentos, 0);
-        return { ...c, documentos: suyos.length, fragmentos };
-      })
-      .sort((a, b) => a.titulo.localeCompare(b.titulo));
+    return colecciones.map((c) => {
+      const suyos = documentos.filter((d) => d.coleccion === c.id);
+      const fragmentos = suyos.reduce((n, d) => n + d.fragmentos, 0);
+      return { ...c, documentos: suyos.length, fragmentos };
+    });
   }
 
-  async crearColeccion(titulo) {
+  async crearColeccion(titulo, incluida = "") {
     titulo = titulo.trim().replace(/\s+/g, " ").slice(0, 100);
     if (!titulo) throw new Error("La colección necesita un nombre.");
     const existentes = await almacen.listar("colecciones");
-    if (existentes.some((c) => c.titulo === titulo)) {
+    if (existentes.some((c) => !c.eliminada && c.titulo === titulo)) {
       throw new Error(`Ya existe la colección «${titulo}».`);
     }
-    const nueva = { id: crypto.randomUUID(), titulo };
+    const nueva = { id: crypto.randomUUID(), titulo, incluida, eliminada: "" };
     await almacen.guardar("colecciones", [nueva]);
     return nueva;
   }
 
+  /** La mueve a la papelera: deja de verse, pero se puede restaurar. */
   async eliminarColeccion(id) {
-    await almacen.borrarColeccion(id);
+    await this.#modificar(id, () => ({ eliminada: new Date().toISOString() }));
     this.#cache.delete(id);
+  }
+
+  async #modificar(id, cambios) {
+    const lista = await almacen.listar("colecciones");
+    const coleccion = lista.find((c) => c.id === id);
+    if (!coleccion) throw new Error("La colección ya no existe.");
+    const nueva = { ...coleccion, ...cambios(coleccion, lista) };
+    await almacen.guardar("colecciones", [nueva]);
+    return nueva;
+  }
+
+  async papelera() {
+    const lista = await this.#listar();
+    return lista
+      .filter((c) => c.eliminada)
+      .sort((a, b) => b.eliminada.localeCompare(a.eliminada));
+  }
+
+  restaurarColeccion(id) {
+    return this.#modificar(id, ({ titulo }, lista) => {
+      const usados = new Set(lista.filter((c) => !c.eliminada).map((c) => c.titulo));
+      let libre = titulo;
+      for (let n = 2; usados.has(libre); n++) libre = `${titulo} (${n})`;
+      return { titulo: libre, eliminada: "" };
+    });
+  }
+
+  async borrarDefinitivamente(id) {
+    await almacen.borrarColeccion(id);
+  }
+
+  async vaciarPapelera() {
+    for (const { id } of await this.papelera()) await almacen.borrarColeccion(id);
   }
 
   async documentos(coleccion) {
@@ -149,23 +194,43 @@ export class MotorNavegador {
     this.#cache.delete(coleccion);
   }
 
-  async cargarEjemplo(avance = () => {}) {
-    const lista = await almacen.listar("colecciones");
-    const destino = lista.find((c) => c.titulo === EJEMPLO) ?? (await this.crearColeccion(EJEMPLO));
-    const casos = leerCasos(await this.preguntasEjemplo());
-    const nombres = [...new Set(casos.flatMap((c) => [...c.esperados]))];
-    for (const [i, nombre] of nombres.entries()) {
-      const r = await fetch(`recursos/epidemiologia/${nombre}`);
-      if (!r.ok) throw new Error("No se pudo descargar el ejemplo.");
-      await this.subir(destino.id, new File([await r.blob()], nombre));
-      avance((i + 1) / nombres.length);
-    }
-    return destino;
+  /**
+   * Agrega las colecciones incluidas que falten. Cada una se instala una sola vez, para que no
+   * reaparezca si se elimina; con `reponer` vuelven todas.
+   */
+  #instalar(reponer = false) {
+    const tarea = async () => {
+      const hechas = new Set(JSON.parse(localStorage.getItem("incluidas") ?? "[]"));
+      const catalogo = await descargar("colecciones.json").then((r) => r.json());
+      for (const datos of catalogo) {
+        if (hechas.has(datos.carpeta) && !reponer) continue;
+        await this.#instalarUna(datos, reponer);
+        hechas.add(datos.carpeta);
+        localStorage.setItem("incluidas", JSON.stringify([...hechas]));
+      }
+    };
+    // Dos pestañas abiertas a la vez no deben instalarlas por duplicado.
+    return navigator.locks ? navigator.locks.request("incluidas", tarea) : tarea();
   }
 
-  async preguntasEjemplo() {
-    return (await fetch("recursos/epidemiologia-preguntas.csv")).text();
+  async #instalarUna({ carpeta, titulo, documentos }, reponer) {
+    const lista = await almacen.listar("colecciones");
+    let destino = lista.find((c) => c.incluida === carpeta && !c.eliminada);
+    const borrada = lista.find((c) => c.incluida === carpeta && c.eliminada);
+    if (!destino && borrada && !reponer) return;
+    if (!destino && borrada) destino = await this.restaurarColeccion(borrada.id);
+    if (!destino && lista.some((c) => c.titulo === titulo && !c.eliminada)) return;
+    const archivos = await Promise.all(
+      documentos.map(async (nombre) => {
+        const r = await descargar(`${carpeta}/${nombre}`);
+        return new File([await r.blob()], nombre);
+      }),
+    );
+    destino ??= await this.crearColeccion(titulo, carpeta);
+    for (const archivo of archivos) await this.subir(destino.id, archivo);
   }
+
+  reponerIncluidas = () => this.#instalar(true);
 
   async #indice(coleccion) {
     if (!this.#cache.has(coleccion)) {

@@ -14,6 +14,12 @@ def crear_coleccion(pagina, nombre):
     pagina.get_by_role("heading", name=nombre).wait_for()
 
 
+def abrir_conversacion(pagina, sitio, titulo="Epidemiología"):
+    pagina.goto(sitio)
+    pagina.locator(".disponibles").get_by_role("button", name=titulo).click()
+    pagina.get_by_role("heading", name="¿Qué quieres saber?").wait_for()
+
+
 def subir(pagina, *archivos):
     pagina.locator("input[type=file]").set_input_files(
         [{"name": n, "mimeType": "application/octet-stream", "buffer": d} for n, d in archivos]
@@ -40,9 +46,7 @@ def test_version_instalada_responde_y_cita(pagina, servidor):
 
 
 def test_version_en_linea_funciona_sin_modelo_ni_internet(pagina, sitio):
-    pagina.goto(sitio)
-    pagina.get_by_role("button", name="Probar con un ejemplo").click()
-    pagina.get_by_role("heading", name="¿Qué quieres saber?").wait_for()
+    abrir_conversacion(pagina, sitio)
     assert "3500 casos" in preguntar(pagina, "¿Cuántos casos de dengue hubo en Loreto?")
     assert "12 fallecidos" in preguntar(pagina, "¿Y cuántos fallecidos?")
     assert pagina.locator(".fuentes mark").inner_text() == "12 fallecidos."
@@ -50,19 +54,43 @@ def test_version_en_linea_funciona_sin_modelo_ni_internet(pagina, sitio):
     # Los documentos se conservan al volver a abrir la página.
     pagina.goto(f"{sitio}#/biblioteca")
     pagina.reload()
-    assert "12 documentos" in pagina.locator(".tarjeta").inner_text()
+    tarjeta = pagina.locator(".tarjeta", has_text="Epidemiología")
+    assert "12 documentos" in tarjeta.inner_text()
+    assert pagina.locator(".tarjeta").count() == 5
 
 
-def test_eliminar_pide_confirmacion(pagina, sitio):
-    pagina.goto(f"{sitio}#/biblioteca")
-    crear_coleccion(pagina, "Temporal")
+@pytest.mark.parametrize("version", ["en línea", "instalada"])
+def test_papelera(pagina, sitio, servidor, version):
+    pagina.goto(f"{sitio if version == 'en línea' else servidor.url + '/'}#/biblioteca")
+    tarjeta = pagina.locator(".tarjeta", has_text="Astronomía")
+    mover = pagina.get_by_role("button", name="Mover Astronomía a la papelera")
+
+    mover.click()
+    pagina.get_by_role("button", name="Deshacer").click()
+    tarjeta.wait_for()
+
+    mover.click()
+    tarjeta.wait_for(state="detached")
+    pagina.reload()
+    pagina.get_by_role("button", name="Papelera (1)").click()
+    pagina.get_by_role("button", name="Restaurar Astronomía").click()
+    pagina.get_by_text("La papelera está vacía").wait_for()
     pagina.get_by_role("button", name="Volver a la biblioteca").click()
-    pagina.get_by_role("button", name="Eliminar la colección Temporal").click()
+    assert "9 documentos" in tarjeta.inner_text()
+
+    mover.click()
+    pagina.get_by_role("button", name="Papelera (1)").click()
+    pagina.get_by_role("button", name="Vaciar papelera").click()
     pagina.get_by_role("button", name="Cancelar").click()
-    assert pagina.locator(".tarjeta").count() == 1
-    pagina.get_by_role("button", name="Eliminar la colección Temporal").click()
-    pagina.get_by_role("button", name="Eliminar colección", exact=True).click()
-    pagina.locator(".tarjeta").wait_for(state="detached")
+    assert pagina.locator(".documentos li").count() == 1
+    pagina.get_by_role("button", name="Vaciar papelera").click()
+    pagina.get_by_role("button", name="Borrar para siempre", exact=True).click()
+    pagina.get_by_text("La papelera está vacía").wait_for()
+
+    # Las incluidas se pueden recuperar incluso después de borrarlas para siempre.
+    pagina.get_by_role("button", name="Volver a la biblioteca").click()
+    pagina.get_by_role("button", name="Recuperarlas").click()
+    tarjeta.wait_for()
 
 
 def test_el_contenido_activo_de_un_documento_se_muestra_como_texto(pagina, sitio):
@@ -78,11 +106,9 @@ def test_el_contenido_activo_de_un_documento_se_muestra_como_texto(pagina, sitio
 
 
 def test_evaluacion_en_linea(pagina, sitio):
-    pagina.goto(sitio)
-    pagina.get_by_role("button", name="Probar con un ejemplo").click()
-    pagina.get_by_role("heading", name="¿Qué quieres saber?").wait_for()
+    abrir_conversacion(pagina, sitio)
     pagina.goto(f"{sitio}#/evaluacion")
-    pagina.get_by_role("button", name="Usar las del ejemplo").click()
+    pagina.get_by_role("button", name="Usar las incluidas").click()
     for nombre in ("Híbrida", "Por significado"):
         pagina.get_by_role("checkbox", name=nombre).uncheck()
     pagina.get_by_role("button", name="Comparar").click()
@@ -93,9 +119,7 @@ def test_evaluacion_en_linea(pagina, sitio):
 @pytest.mark.parametrize("ancho", [360, 768, 1280])
 def test_ninguna_vista_se_desborda(pagina, sitio, ancho):
     pagina.set_viewport_size({"width": ancho, "height": 740})
-    pagina.goto(sitio)
-    pagina.get_by_role("button", name="Probar con un ejemplo").click()
-    pagina.get_by_role("heading", name="¿Qué quieres saber?").wait_for()
+    abrir_conversacion(pagina, sitio)
     for vista in (
         "inicio",
         "conversacion",

@@ -29,22 +29,7 @@ function Demostracion() {
 }
 
 export function Inicio() {
-  const { motor, ir, elegir, recargar, avisar, colecciones } = usarApp();
-  const [ocupado, ocupar] = useState(false);
-
-  const probar = async () => {
-    ocupar(true);
-    try {
-      const { id } = await motor.cargarEjemplo();
-      await recargar();
-      elegir(id);
-      ir("conversacion");
-    } catch (e) {
-      avisar(e.message, "mal");
-      ocupar(false);
-    }
-  };
-
+  const { motor, ir, elegir, colecciones } = usarApp();
   const enLinea = motor.tipo === "navegador";
   return html`
     <section class="portada">
@@ -55,12 +40,10 @@ export function Inicio() {
           documento original para que puedas comprobarla.
         </p>
         <div class="acciones">
-          <${Boton} tipo="principal" icono="chat" ocupado=${ocupado} onClick=${probar}>
-            Probar con un ejemplo
+          <${Boton} tipo="principal" icono="chat" onClick=${() => ir("conversacion")}>
+            Empezar a preguntar
           <//>
-          <${Boton} icono="subir" onClick=${() => ir("biblioteca")}>
-            ${colecciones.length ? "Ir a mis documentos" : "Subir mis documentos"}
-          <//>
+          <${Boton} icono="subir" onClick=${() => ir("biblioteca")}>Subir mis documentos<//>
         </div>
         <p class="nota">
           <${Icono} n="candado" />
@@ -71,6 +54,17 @@ export function Inicio() {
       </div>
       <${Demostracion} />
     </section>
+    ${colecciones.length > 0 &&
+    html`<section class="disponibles aparecer" style="--i:1">
+      <h2>Pregunta ahora sobre</h2>
+      <div class="sugerencias en-linea">
+        ${colecciones.slice(0, 8).map(
+          (c, i) => html`<button type="button" class="aparecer" style=${`--i:${i + 2}`} onClick=${() => { elegir(c.id); ir("conversacion"); }}>
+            <${Icono} n="biblioteca" />${c.titulo}
+          </button>`,
+        )}
+      </div>
+    </section>`}
     <ol class="pasos">
       ${[
         ["biblioteca", "Reúne", "Crea una colección por tema y arrastra tus archivos. Se dividen en fragmentos cortos."],

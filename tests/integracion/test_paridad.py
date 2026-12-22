@@ -7,11 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from docuconsulta.api import RECURSOS, WEB
+from docuconsulta.api import WEB
 from docuconsulta.bm25 import IndiceBM25, tokenizar
 from docuconsulta.cargadores import cargar
 from docuconsulta.evaluacion import leer_casos, puntuar_orden
 from docuconsulta.fragmentador import dividir
+from docuconsulta.incluidas import RECURSOS
 
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="Node.js no está instalado")
 

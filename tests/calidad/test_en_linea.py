@@ -1,6 +1,8 @@
 """La versión publicada, con su modelo real, debe encontrar los documentos correctos."""
 
 import io
+import os
+import re
 import sys
 from pathlib import Path
 
@@ -11,20 +13,32 @@ from web import abrir_navegador, servir_sitio  # noqa: E402
 
 pytestmark = pytest.mark.calidad
 
+# En GitHub la descarga tarda segundos; en una conexión doméstica lenta, varios minutos.
+ESPERA_MS = 180_000 if os.environ.get("CI") else 900_000
+
 
 @pytest.fixture(scope="module")
 def pagina():
     with servir_sitio() as sitio, abrir_navegador() as navegador:
         p = navegador.new_context(reduced_motion="reduce", locale="es").new_page()
+        mensajes = []
+        p.on("console", lambda m: mensajes.append(m.text))
+        p.on("requestfailed", lambda r: mensajes.append(f"{r.url[:120]}: {r.failure}"))
         p.goto(sitio)
-        p.get_by_role("button", name="Probar con un ejemplo").click()
-        p.get_by_text("Búsqueda por significado lista").wait_for(timeout=900_000)
+        p.locator(".disponibles").get_by_role("button", name="Epidemiología").click()
+        estado = p.locator(".estado")
+        final = estado.filter(has_text=re.compile("lista|Sin buscador"))
+        try:
+            final.wait_for(timeout=ESPERA_MS)
+        finally:
+            print(estado.inner_text(), *mensajes, sep="\n")
+        assert "lista" in estado.inner_text()
         yield p
 
 
 def test_encuentra_los_documentos_correctos(pagina):
     pagina.evaluate("location.hash = '/evaluacion'")
-    pagina.get_by_role("button", name="Usar las del ejemplo").click()
+    pagina.get_by_role("button", name="Usar las incluidas").click()
     pagina.get_by_role("button", name="Comparar").click()
     pagina.locator("tbody tr").first.wait_for(timeout=120_000)
     filas = [f.split("\t") for f in pagina.locator("tbody tr").all_inner_texts()]

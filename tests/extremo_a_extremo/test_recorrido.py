@@ -20,7 +20,7 @@ def test_recorrido_completo_por_api_con_reinicio_forzado(servidor):
     servidor.iniciar()
 
     with httpx.Client(base_url=servidor.url, timeout=30) as web:
-        assert len(web.get("/api/colecciones").json()) == 2
+        assert set(ids) <= {c["id"] for c in web.get("/api/colecciones").json()}
         for _ in range(2):
             for id_, esperado in zip(ids, ("Uno.txt", "Dos.txt"), strict=True):
                 r = web.post(f"/api/colecciones/{id_}/preguntar", json={"consulta": "¿Qué dice?"})

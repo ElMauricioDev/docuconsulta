@@ -17,18 +17,20 @@ Hay dos versiones con la misma interfaz. En ambas, los documentos y las pregunta
 
 Un modelo de lenguaje no conoce tus documentos y puede inventar datos. DocuConsulta aplica RAG (*Retrieval-Augmented Generation*): primero busca los fragmentos relevantes en una base de datos vectorial y luego pide al modelo que responda solo con ellos.
 
-El proyecto generaliza un laboratorio de RAG que trabajaba con 12 textos de epidemiología escritos en el código. Ese corpus se conserva como colección de ejemplo.
+El proyecto generaliza un laboratorio de RAG que trabajaba con 12 textos de epidemiología escritos en el código. Ese corpus se conserva como una de las colecciones incluidas.
 
 **Funciones principales**
 
 - Carga de PDF, DOCX, XLSX, CSV, HTML, Markdown y TXT.
-- Colecciones independientes que se conservan al cerrar la aplicación.
+- Cinco colecciones incluidas para probar el sistema sin subir archivos.
+- Colecciones propias e independientes, que se conservan al cerrar la aplicación.
+- Papelera de reciclaje para restaurar colecciones eliminadas.
 - Detección de archivos duplicados y reemplazo de versiones anteriores.
 - Seis estrategias de búsqueda, que se pueden comparar con tus propias preguntas.
 - Conversación con memoria: usa las tres preguntas anteriores para entender otras como «¿y en 2023?».
 - Citas que apuntan al documento y, si existe, a la página u hoja.
 - Resaltado de la frase del documento que respalda la respuesta.
-- Tutorial con datos de ejemplo y documentación dentro de la propia aplicación.
+- Tutorial y documentación dentro de la propia aplicación.
 - Tema claro y oscuro, y diseño adaptado a teléfonos.
 
 ## Cómo funciona
@@ -63,7 +65,7 @@ La página está formada solo por archivos estáticos en GitHub Pages. No hay un
 - El lector de PDF se descarga de jsDelivr al abrir el primer PDF.
 - Las colecciones pertenecen a ese navegador. Si se borran los datos de navegación, se pierden.
 
-Con la colección de ejemplo obtiene un MRR de 0.81 en la búsqueda híbrida y 0.86 por significado, casi igual que la versión instalada.
+Con la colección Epidemiología obtiene un MRR de 0.81 en la búsqueda híbrida y 0.86 por significado, casi igual que la versión instalada.
 
 ## Herramientas
 
@@ -122,11 +124,11 @@ La aplicación se abre en <http://127.0.0.1:7860>.
 
 | Sección | Contenido |
 |---|---|
-| Inicio | Qué hace el sistema y acceso al ejemplo |
+| Inicio | Qué hace el sistema y acceso a las colecciones |
 | Conversación | Preguntas, respuestas con citas y fuentes |
-| Biblioteca | Colecciones y sus documentos |
+| Biblioteca | Colecciones, sus documentos y la papelera |
 | Evaluación | Comparar formas de búsqueda y puntuar respuestas |
-| Tutorial | Recorrido guiado con una colección de ejemplo |
+| Tutorial | Recorrido guiado con una colección incluida |
 | Documentación | Formatos, opciones, métricas y problemas frecuentes |
 
 ### Línea de comandos
@@ -149,14 +151,17 @@ La documentación interactiva está en <http://127.0.0.1:7860/docs>.
 |---|---|
 | `GET /api/salud` | Comprueba que el servidor responde |
 | `GET`, `POST /api/colecciones` | Lista o crea colecciones |
-| `DELETE /api/colecciones/{id}` | Elimina una colección |
+| `DELETE /api/colecciones/{id}` | Mueve una colección a la papelera |
+| `GET`, `DELETE /api/papelera` | Muestra o vacía la papelera |
+| `POST /api/papelera/{id}/restaurar` | Restaura una colección |
+| `DELETE /api/papelera/{id}` | Borra una colección para siempre |
 | `GET`, `POST /api/colecciones/{id}/documentos` | Lista o sube documentos |
 | `DELETE /api/colecciones/{id}/documentos/{doc}` | Elimina un documento |
 | `POST /api/colecciones/{id}/buscar` | Devuelve los fragmentos relevantes |
 | `POST /api/colecciones/{id}/preguntar` | Responde con fuentes y citas; con `/flujo`, por partes |
 | `POST /api/colecciones/{id}/evaluar` | Compara estrategias con un CSV de preguntas |
 | `POST /api/colecciones/{id}/juzgar` | Responde y puntúa la respuesta |
-| `POST /api/ejemplo` | Carga la colección de ejemplo |
+| `POST /api/incluidas` | Recupera las colecciones incluidas que falten |
 
 ## Configuración
 
@@ -253,12 +258,13 @@ src/docuconsulta/
   recuperacion.py     Estrategias de búsqueda
   asistente.py        Respuestas con citas y memoria
   evaluacion.py       Métricas y comparación
+  incluidas.py        Instalación de las colecciones incluidas
   api.py              API REST y servidor de la interfaz
   cli.py              Línea de comandos
   web/                Interfaz; también es la página publicada
     vistas/           Una por sección
     motor/            Conexión con la API y motor del navegador
-    recursos/         Documentación y colección de ejemplo
+    recursos/         Documentación y colecciones incluidas
     vendor/           Librerías y tipografías de terceros
 tests/                Pruebas, una carpeta por tipo
 .github/workflows/    Verificación y publicación automáticas

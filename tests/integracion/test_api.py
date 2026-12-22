@@ -82,11 +82,21 @@ def test_un_fallo_durante_la_respuesta_se_comunica(cliente, coleccion, asistente
     assert flujo(cliente, "nada", consulta="gatos")[0] == 404
 
 
-def test_cargar_el_ejemplo_dos_veces_no_lo_duplica(cliente):
-    primera = cliente.post("/api/ejemplo").json()
-    assert (primera["documentos"], primera["fragmentos"]) == (12, 12)
-    assert cliente.post("/api/ejemplo").json() == primera
-    assert len(cliente.get("/api/colecciones").json()) == 1
+def test_papelera_y_colecciones_incluidas(cliente, coleccion):
+    todas = cliente.post("/api/incluidas").json()
+    assert {"Epidemiología", "Astronomía", "Pruebas"} <= {c["titulo"] for c in todas}
+    for c in todas:
+        assert cliente.delete(f"/api/colecciones/{c['id']}").status_code == 204
+    assert cliente.get("/api/colecciones").json() == []
+    assert len(cliente.get("/api/papelera").json()) == len(todas)
+
+    r = cliente.post(f"/api/papelera/{coleccion}/restaurar")
+    assert (r.status_code, r.json()["titulo"]) == (200, "Pruebas")
+    assert cliente.post(f"/api/papelera/{coleccion}/restaurar").status_code == 404
+    assert cliente.delete(f"/api/papelera/{coleccion}").status_code == 404
+    assert cliente.delete("/api/papelera").status_code == 204
+    assert cliente.get("/api/papelera").json() == []
+    assert [c["id"] for c in cliente.get("/api/colecciones").json()] == [coleccion]
 
 
 def test_evaluar_y_puntuar(cliente, coleccion, llm):

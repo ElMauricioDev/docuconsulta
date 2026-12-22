@@ -91,7 +91,7 @@ def test_la_web_no_entrega_archivos_del_equipo(cliente, ruta):
 
 def test_otra_pagina_abierta_en_el_navegador_no_puede_usar_la_api(cliente):
     ajeno = {"Origin": "https://malo.example"}
-    assert cliente.post("/api/ejemplo", headers=ajeno).status_code == 403
+    assert cliente.post("/api/incluidas", headers=ajeno).status_code == 403
     assert cliente.get("/api/colecciones").json() == []
     propio = {"Origin": "http://localhost"}
     assert cliente.get("/api/colecciones", headers=propio).status_code == 200

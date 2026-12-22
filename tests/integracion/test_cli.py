@@ -1,9 +1,11 @@
 import socket
+import threading
 
 import pytest
 
 from docuconsulta.cli import _elegir_puerto, _precargar, crear_parser, main
 from docuconsulta.errores import ErrorModelo
+from docuconsulta.incluidas import catalogo
 
 
 def test_cargar_buscar_preguntar_y_evaluar(asistente, tmp_path, capsys):
@@ -39,7 +41,11 @@ def test_si_falta_ollama_el_servidor_avisa_y_continua(asistente, monkeypatch, ca
         raise ErrorModelo("Ollama no responde")
 
     monkeypatch.setattr(asistente.llm, "generar", falla)
-    _precargar(asistente)
+    preparando = threading.Event()
+    preparando.set()
+    _precargar(asistente, preparando)
+    assert not preparando.is_set()
+    assert len(asistente.almacen.colecciones()) == len(catalogo())
     assert "Aviso: Ollama no responde" in capsys.readouterr().err
 
 

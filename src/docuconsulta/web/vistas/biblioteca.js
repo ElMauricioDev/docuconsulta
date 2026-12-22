@@ -104,26 +104,110 @@ function Coleccion({ abrir }) {
   `;
 }
 
-export function Biblioteca() {
-  const { motor, colecciones, elegida, elegir, recargar, avisar } = usarApp();
-  const [abierta, abrir] = useState(false);
-  const [titulo, escribir] = useState("");
+const FECHA = new Intl.DateTimeFormat("es", { dateStyle: "long", timeStyle: "short" });
+
+function Papelera({ actualizarTotal }) {
+  const { motor, colecciones, elegir, recargar, avisar, ir } = usarApp();
+  const [lista, ponerLista] = useState(null);
   const [borrar, pedirBorrar] = useState(null);
 
+  const actualizar = async () => {
+    const nueva = await motor.papelera();
+    ponerLista(nueva);
+    actualizarTotal(nueva.length);
+  };
+  const intentar = async (accion) => {
+    try {
+      await accion();
+    } catch (e) {
+      avisar(e.message, "mal");
+    }
+    await recargar();
+  };
+  useEffect(() => void actualizar().catch((e) => avisar(e.message, "mal")), [colecciones]);
+
+  const restaurar = (c) =>
+    intentar(async () => {
+      const { id, titulo } = await motor.restaurarColeccion(c.id);
+      elegir(id);
+      avisar(`«${titulo}» volvió a la biblioteca`);
+    });
+
+  return html`
+    <header class="titular aparecer">
+      <${Boton} icono="atras" tipo="suave" aria-label="Volver a la biblioteca" onClick=${() => ir("biblioteca")} />
+      <div>
+        <h1>Papelera</h1>
+        <p>Las colecciones se quedan aquí hasta que las restaures o las borres para siempre.</p>
+      </div>
+      ${lista?.length > 0 && html`<${Boton} icono="borrar" onClick=${() => pedirBorrar("todo")}>Vaciar papelera<//>`}
+    </header>
+    <ul class="documentos">
+      ${lista?.map((c, i) => html`
+        <li key=${c.id} class="aparecer" style=${`--i:${Math.min(i, 12)}`}>
+          <span class="nombre">${c.titulo}<small>${plural(c.documentos, "documento", "documentos")}. Eliminada el ${FECHA.format(new Date(c.eliminada))}</small></span>
+          <${Boton} icono="restaurar" aria-label=${`Restaurar ${c.titulo}`} onClick=${() => restaurar(c)}>Restaurar<//>
+          <${Boton} icono="borrar" tipo="suave" aria-label=${`Borrar ${c.titulo} para siempre`} onClick=${() => pedirBorrar(c)} />
+        </li>
+      `)}
+    </ul>
+    ${lista?.length === 0 && html`<p class="nota aparecer" style="--i:1">La papelera está vacía.</p>`}
+    ${borrar && html`
+      <${Confirmar}
+        titulo=${borrar === "todo" ? "¿Vaciar la papelera?" : `¿Borrar «${borrar.titulo}» para siempre?`}
+        accion="Borrar para siempre"
+        alCerrar=${() => pedirBorrar(null)}
+        alConfirmar=${() => intentar(() => borrar === "todo" ? motor.vaciarPapelera() : motor.borrarDefinitivamente(borrar.id))}
+      >${borrar === "todo" ? `Se borrarán ${plural(lista.length, "colección", "colecciones")} con sus documentos.` : `Se borrarán sus ${plural(borrar.documentos, "documento", "documentos")} de DocuConsulta.`} No se puede deshacer. Tus archivos originales no se tocan.<//>
+    `}
+  `;
+}
+
+export function Biblioteca() {
+  const { motor, catalogo, preparando, colecciones, elegida, elegir, recargar, avisar, ir } = usarApp();
+  const [abierta, abrir] = useState(false);
+  const [titulo, escribir] = useState("");
+  const [enPapelera, contar] = useState(0);
+  const [ruta, cambiarRuta] = useState(location.hash);
+  const [reponiendo, reponer] = useState(false);
+
+  useEffect(() => {
+    const seguir = () => cambiarRuta(location.hash);
+    addEventListener("hashchange", seguir);
+    return () => removeEventListener("hashchange", seguir);
+  }, []);
+  useEffect(() => void motor.papelera().then((p) => contar(p.length), () => {}), [colecciones]);
+
+  if (ruta.endsWith("/papelera")) return html`<${Papelera} actualizarTotal=${contar} />`;
   if (abierta && elegida) return html`<${Coleccion} key=${elegida.id} abrir=${abrir} />`;
 
-  const crear = async (e) => {
-    e.preventDefault();
+  const intentar = async (accion) => {
     try {
+      await accion();
+    } catch (e) {
+      avisar(e.message, "mal");
+    }
+    await recargar();
+  };
+  const crear = (e) => {
+    e.preventDefault();
+    return intentar(async () => {
       const { id } = await motor.crearColeccion(titulo);
       await recargar();
       elegir(id);
       escribir("");
       abrir(true);
-    } catch (error) {
-      avisar(error.message, "mal");
-    }
+    });
   };
+  const eliminar = (c) =>
+    intentar(async () => {
+      await motor.eliminarColeccion(c.id);
+      avisar(`«${c.titulo}» está en la papelera`, "bien", {
+        nombre: "Deshacer",
+        hacer: () => intentar(() => motor.restaurarColeccion(c.id)),
+      });
+    });
+  const faltan = catalogo.filter((d) => !colecciones.some((c) => c.incluida === d.carpeta || c.titulo === d.titulo));
 
   return html`
     <header class="titular aparecer">
@@ -131,6 +215,7 @@ export function Biblioteca() {
         <h1>Biblioteca</h1>
         <p>Cada colección reúne documentos de un tema. Las preguntas buscan en una colección a la vez.</p>
       </div>
+      <${Boton} icono="borrar" onClick=${() => ir("biblioteca/papelera")}>Papelera${enPapelera > 0 && ` (${enPapelera})`}<//>
     </header>
     <form class="crear aparecer" style="--i:1" onSubmit=${crear}>
       <input aria-label="Nombre de la nueva colección" placeholder="Nombre de la nueva colección" maxlength="100" value=${titulo} onInput=${(e) => escribir(e.target.value)} />
@@ -138,30 +223,21 @@ export function Biblioteca() {
     </form>
     <ul class="colecciones">
       ${colecciones.map((c, i) => html`
-        <li key=${c.id} class="aparecer" style=${`--i:${i + 2}`}>
+        <li key=${c.id} class="aparecer" style=${`--i:${i + 2};--color:var(--c${i % 5})`}>
           <button type="button" class="tarjeta" onClick=${() => { elegir(c.id); abrir(true); }}>
             <span class="hojas" aria-hidden="true"><i /><i /><i /></span>
             <strong>${c.titulo}</strong>
             <span>${c.documentos ? plural(c.documentos, "documento", "documentos") : "Vacía"}</span>
           </button>
-          <${Boton} icono="borrar" tipo="suave" aria-label=${`Eliminar la colección ${c.titulo}`} onClick=${() => pedirBorrar(c)} />
+          <${Boton} icono="borrar" tipo="suave" aria-label=${`Mover ${c.titulo} a la papelera`} onClick=${() => eliminar(c)} />
         </li>
       `)}
     </ul>
-    ${!colecciones.length && html`<p class="nota aparecer" style="--i:2">Todavía no tienes colecciones. Crea la primera con el nombre de un tema, por ejemplo «Contratos 2026».</p>`}
-    ${borrar && html`
-      <${Confirmar}
-        titulo=${`¿Eliminar «${borrar.titulo}»?`}
-        accion="Eliminar colección"
-        alCerrar=${() => pedirBorrar(null)}
-        alConfirmar=${async () => {
-          try {
-            await motor.eliminarColeccion(borrar.id);
-            avisar("Colección eliminada");
-          } catch (e) { avisar(e.message, "mal"); }
-          await recargar();
-        }}
-      >Se borrarán ${plural(borrar.documentos, "documento", "documentos")} de DocuConsulta. No se puede deshacer, aunque tus archivos originales no se tocan.<//>
-    `}
+    ${preparando && html`<p class="nota"><span class="giro" />Agregando las colecciones incluidas. Solo ocurre la primera vez.</p>`}
+    ${!preparando && faltan.length > 0 && html`
+      <div class="reponer aparecer" style="--i:3">
+        <p>Colecciones incluidas que ya no tienes: ${faltan.map((d) => d.titulo).join(", ")}.</p>
+        <${Boton} icono="restaurar" ocupado=${reponiendo} onClick=${async () => { reponer(true); await intentar(() => motor.reponerIncluidas()); reponer(false); }}>Recuperarlas<//>
+      </div>`}
   `;
 }

@@ -1,13 +1,7 @@
 import { html, useEffect, useRef, useState } from "../vendor/preact-htm.js";
 import {
-  Boton, Icono, NOMBRES, Selector, TextoConCitas, TextoMarcado, Vacio, oracionCitada, usarApp,
+  Boton, Icono, NOMBRES, Preparando, Selector, TextoConCitas, TextoMarcado, Vacio, oracionCitada, usarApp,
 } from "../componentes.js";
-
-const SUGERENCIAS = [
-  "¿Cuántos casos de dengue hubo en Loreto?",
-  "¿Cómo se trata a un niño con diarrea?",
-  "¿Qué se usa si la cloroquina no funciona?",
-];
 
 function Fuentes({ mensaje, activa, activar }) {
   const lista = useRef();
@@ -45,7 +39,7 @@ function Fuentes({ mensaje, activa, activar }) {
 }
 
 export function Conversacion() {
-  const { motor, modelo, elegida, conversaciones, avisar, ir } = usarApp();
+  const { motor, modelo, catalogo, preparando: instalando, elegida, conversaciones, avisar, ir } = usarApp();
   const [mensajes, ponerMensajes] = useState([]);
   const [texto, escribir] = useState("");
   const [ocupado, ocupar] = useState(false);
@@ -68,6 +62,7 @@ export function Conversacion() {
     hilo.current?.scrollTo({ top: hilo.current.scrollHeight, behavior: "smooth" });
   }, [mensajes]);
 
+  if (!elegida?.documentos && instalando) return html`<${Preparando} />`;
   if (!elegida?.documentos) {
     return html`<${Vacio}
       titulo=${elegida ? `«${elegida.titulo}» está vacía` : "Aún no hay documentos"}
@@ -75,7 +70,7 @@ export function Conversacion() {
         <${Boton} tipo="principal" icono="subir" onClick=${() => ir("biblioteca")}>Subir documentos<//>
         <${Boton} icono="tutorial" onClick=${() => ir("tutorial")}>Ver el tutorial<//>
       `}
-    >Sube tus archivos o carga el ejemplo del tutorial para empezar a preguntar.<//>`;
+    >Sube tus archivos o elige otra colección en la biblioteca para empezar a preguntar.<//>`;
   }
 
   const guardar = (lista) => {
@@ -116,7 +111,7 @@ export function Conversacion() {
   const ultima = mensajes.findLastIndex((m) => m.fuentes?.length);
   const indice = mirando.mensaje ?? ultima;
   const preparando = motor.tipo === "navegador" && modelo.estado === "cargando";
-  const esEjemplo = elegida.titulo.startsWith("Ejemplo");
+  const incluida = catalogo.find((c) => c.carpeta === elegida.incluida);
 
   return html`
     <div class="charla">
@@ -145,8 +140,8 @@ export function Conversacion() {
           html`<div class="bienvenida aparecer">
             <h1>¿Qué quieres saber?</h1>
             <p>Busco en ${elegida.documentos} ${elegida.documentos === 1 ? "documento" : "documentos"} de «${elegida.titulo}».</p>
-            ${esEjemplo && html`<div class="sugerencias">
-              ${SUGERENCIAS.map((s, i) => html`<button type="button" class="aparecer" style=${`--i:${i + 1}`} onClick=${() => preguntar(s)}>${s}</button>`)}
+            ${incluida && html`<div class="sugerencias">
+              ${incluida.sugerencias.map((s, i) => html`<button type="button" class="aparecer" style=${`--i:${i + 1}`} onClick=${() => preguntar(s)}>${s}</button>`)}
             </div>`}
           </div>`}
           ${mensajes.map((m, i) =>

@@ -124,3 +124,47 @@ def test_una_coleccion_de_otro_modelo_se_puede_ver_y_eliminar(asistente, colecci
         almacen.agregar(coleccion, "otro.txt", b"texto")
     almacen.eliminar_coleccion(coleccion)
     assert almacen.colecciones() == []
+
+
+def test_una_coleccion_eliminada_se_puede_restaurar_con_sus_documentos(asistente, coleccion):
+    almacen = asistente.almacen
+    almacen.eliminar_coleccion(coleccion)
+    assert almacen.colecciones() == []
+    (borrada,) = almacen.papelera()
+    assert (borrada.titulo, borrada.documentos) == ("Pruebas", 3)
+    for accion in (almacen.documentos, almacen.eliminar_coleccion):
+        with pytest.raises(NoEncontrado):
+            accion(coleccion)
+    with pytest.raises(NoEncontrado):
+        almacen.buscar_lexica(coleccion, "gatos", 1)
+
+    # La papelera sobrevive a un reinicio.
+    from conftest import EmbedderFalso
+
+    SharedSystemClient.clear_system_cache()
+    reabierto = Almacen(asistente.config.directorio_datos, EmbedderFalso())
+    assert reabierto.restaurar_coleccion(coleccion).eliminada == ""
+    assert reabierto.papelera() == []
+    assert reabierto.buscar_vectorial(coleccion, "gatos", 1)[0].fragmento.documento == "gatos.txt"
+
+
+def test_restaurar_no_choca_con_otra_del_mismo_nombre(asistente, coleccion):
+    almacen = asistente.almacen
+    almacen.eliminar_coleccion(coleccion)
+    almacen.crear_coleccion("Pruebas")
+    assert almacen.restaurar_coleccion(coleccion).titulo == "Pruebas (2)"
+    assert [c.titulo for c in almacen.colecciones()] == ["Pruebas", "Pruebas (2)"]
+
+
+def test_borrar_para_siempre_solo_afecta_a_la_papelera(asistente, coleccion):
+    almacen = asistente.almacen
+    with pytest.raises(NoEncontrado):
+        almacen.borrar_definitivamente(coleccion)
+    otra = almacen.crear_coleccion("Otra").id
+    almacen.eliminar_coleccion(otra)
+    almacen.borrar_definitivamente(otra)
+    almacen.vaciar_papelera()
+    assert [c.id for c in almacen.colecciones()] == [coleccion]
+    almacen.eliminar_coleccion(coleccion)
+    almacen.vaciar_papelera()
+    assert almacen.papelera() == almacen.colecciones() == []
