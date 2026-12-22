@@ -27,6 +27,22 @@ class ModeloLenguaje(Protocol):
     def transmitir(self, mensajes: list[dict[str, str]]) -> Iterator[str]: ...
 
 
+# Versión exacta de los modelos iniciales, para que los resultados no cambien sin aviso.
+REVISIONES = {
+    "intfloat/multilingual-e5-small": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1": "1427fd652930e4ba29e8149678df786c240d8825",
+}
+
+
+def cargar_modelo(clase, nombre: str):
+    """Usa la copia local y solo recurre a internet si el modelo no está descargado."""
+    revision = REVISIONES.get(nombre)
+    try:
+        return clase(nombre, revision=revision, local_files_only=True)
+    except (OSError, ValueError):
+        return clase(nombre, revision=revision)
+
+
 def prefijo_e5(modelo: str, consulta: bool) -> str:
     """Los modelos E5 se entrenaron distinguiendo preguntas y pasajes con un prefijo."""
     if not re.search(r"(^|[/-])e5-", modelo.lower()):
@@ -45,7 +61,7 @@ class EmbedderLocal:
     def _modelo(self):
         from sentence_transformers import SentenceTransformer
 
-        return SentenceTransformer(self.nombre)
+        return cargar_modelo(SentenceTransformer, self.nombre)
 
     def codificar(self, textos: Sequence[str], *, consulta: bool = False) -> np.ndarray:
         prefijo = prefijo_e5(self.nombre, consulta)
@@ -69,7 +85,7 @@ class ReordenadorLocal:
     def _modelo(self):
         from sentence_transformers import CrossEncoder
 
-        return CrossEncoder(self.nombre)
+        return cargar_modelo(CrossEncoder, self.nombre)
 
     def puntuar(self, consulta: str, textos: Sequence[str]) -> np.ndarray:
         with self._cerrojo:

@@ -11,14 +11,14 @@ class Config(BaseSettings):
 
     directorio_datos: Path = Path("datos")
 
-    modelo_embeddings: str = "sentence-transformers/all-MiniLM-L6-v2"
-    modelo_reordenador: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    modelo_embeddings: str = "intfloat/multilingual-e5-small"
+    modelo_reordenador: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
     modelo_llm: str = "llama3.2"
     url_ollama: str = "http://localhost:11434"
     temperatura: float = Field(0.1, ge=0, le=2)
     contexto_llm: int = Field(8192, ge=1024)
 
-    # En caracteres. Los modelos MiniLM truncan la entrada, por eso conviene no subirlo mucho.
+    # En caracteres. Los modelos de búsqueda leen hasta 512 tokens, unos 1500 caracteres.
     tamano_fragmento: int = Field(700, ge=100)
     solape_fragmento: int = Field(120, ge=0)
 

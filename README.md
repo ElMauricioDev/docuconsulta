@@ -2,7 +2,7 @@
 
 DocuConsulta responde preguntas sobre tus propios documentos e indica de qué fragmento sale cada dato. Subes archivos, los organizas en colecciones y conversas con ellos desde el navegador, la línea de comandos o una API REST.
 
-Todo se ejecuta en tu equipo: los documentos y las preguntas no se envían a servicios externos. Se necesita internet para instalar las librerías y descargar los modelos la primera vez. Después, con la variable `HF_HUB_OFFLINE=1` tampoco se consultan actualizaciones de los modelos.
+Todo se ejecuta en tu equipo: los documentos y las preguntas no se envían a servicios externos. Se necesita internet para instalar las librerías y descargar los modelos la primera vez. Después funciona sin conexión.
 
 ## De qué trata
 
@@ -50,7 +50,7 @@ flowchart LR
 |---|---|
 | [Python 3.11+](https://www.python.org) | Lenguaje |
 | [ChromaDB](https://www.trychroma.com) | Base de datos vectorial persistente, con índice HNSW y distancia coseno |
-| [Sentence Transformers](https://sbert.net) | Embeddings (`all-MiniLM-L6-v2`) y reordenamiento (`ms-marco-MiniLM-L-6-v2`) |
+| [Sentence Transformers](https://sbert.net) | Embeddings (`multilingual-e5-small`) y reordenamiento (`mmarco-mMiniLMv2-L12-H384-v1`), ambos multilingües |
 | [Ollama](https://ollama.com) | Ejecuta localmente el modelo de lenguaje (`llama3.2`) |
 | [Gradio](https://www.gradio.app) | Interfaz web |
 | [FastAPI](https://fastapi.tiangolo.com) y Uvicorn | API REST y servidor |
@@ -138,7 +138,7 @@ Copia `.env.example` como `.env` y cambia los valores que necesites. Los más ú
 | Variable | Valor inicial | Descripción |
 |---|---|---|
 | `DOCUCONSULTA_MODELO_LLM` | `llama3.2` | Cualquier modelo descargado en Ollama |
-| `DOCUCONSULTA_MODELO_EMBEDDINGS` | `sentence-transformers/all-MiniLM-L6-v2` | Al cambiarlo hay que volver a crear las colecciones |
+| `DOCUCONSULTA_MODELO_EMBEDDINGS` | `intfloat/multilingual-e5-small` | Al cambiarlo hay que volver a crear las colecciones |
 | `DOCUCONSULTA_TAMANO_FRAGMENTO` | `700` | Longitud máxima de cada fragmento, en caracteres |
 | `DOCUCONSULTA_DIRECTORIO_DATOS` | `datos` | Carpeta de la base de datos |
 | `DOCUCONSULTA_MAX_MB_ARCHIVO` | `50` | Tamaño máximo por archivo subido |
@@ -153,18 +153,22 @@ Prepara un CSV con las columnas `pregunta` y `documento`, donde `documento` es e
 
 La interfaz también puede pedir al modelo de lenguaje que puntúe una respuesta. Es una referencia orientativa: un modelo pequeño no es un evaluador fiable.
 
-### Resultados con el corpus de ejemplo
+### Elección de los modelos de búsqueda
 
-12 documentos, 30 preguntas y 5 fragmentos por consulta, con los modelos de búsqueda en CPU:
+12 documentos en español, 30 preguntas y 5 fragmentos por consulta:
 
-| Estrategia | Recall | MRR | nDCG | Latencia media |
-|---|---|---|---|---|
-| `reordenada` | 0.867 | 0.794 | 0.813 | 58 ms |
-| `vectorial` | 0.933 | 0.734 | 0.784 | 9 ms |
-| `hibrida` | 0.967 | 0.724 | 0.785 | 10 ms |
-| `lexica` | 0.667 | 0.611 | 0.625 | 0.3 ms |
+| Estrategia | MRR con modelos en inglés | MRR con modelos multilingües | Recall multilingüe |
+|---|---|---|---|
+| `reordenada` | 0.794 | **0.853** | 0.967 |
+| `hibrida` | 0.724 | **0.821** | 0.967 |
+| `vectorial` | 0.734 | **0.858** | 0.967 |
 
-Son pocos datos y sirven para comparar en este corpus, no para generalizar. Repite la medición con tus documentos.
+- **En inglés:** `all-MiniLM-L6-v2` y `ms-marco-MiniLM-L-6-v2`, los del laboratorio original.
+- **Multilingües:** `multilingual-e5-small` y `mmarco-mMiniLMv2-L12-H384-v1`, los que usa el sistema.
+
+Los multilingües mejoran las tres estrategias, a cambio de tardar cerca del doble por búsqueda y ocupar 1 GB. Con ellos, `reordenada` y `vectorial` quedan prácticamente empatadas. Se mantiene `reordenada` por defecto porque también considera las palabras exactas, útil con códigos y siglas.
+
+Son pocos datos: una sola pregunta puede mover el MRR hasta 0.033. Repite la medición con tus documentos. La comparación se puede reproducir con `herramientas/comparar_modelos.py` o desde la acción «Comparar modelos» de GitHub.
 
 ## Pruebas
 
@@ -232,6 +236,5 @@ tests/                Pruebas, una carpeta por tipo
 
 - No hay usuarios ni contraseñas. Por eso el servidor solo acepta conexiones del propio equipo; no lo expongas a una red sin añadir autenticación.
 - Los PDF escaneados necesitan OCR previo.
-- Los modelos iniciales de búsqueda están entrenados sobre todo en inglés. Para colecciones grandes en español conviene probar modelos multilingües y comparar los resultados con `docuconsulta evaluar`.
 - Las colecciones que se consultan permanecen en memoria mientras el servidor está abierto.
 - El modelo puede equivocarse aunque cite una fuente. Verifica los datos importantes en el fragmento citado.

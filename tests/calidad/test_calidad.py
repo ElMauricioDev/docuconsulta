@@ -28,7 +28,7 @@ def test_encuentra_casi_todos_los_documentos(resultados):
 
 
 def test_coloca_arriba_el_documento_correcto(resultados):
-    assert resultados["reordenada"].mrr >= 0.75
+    assert resultados["reordenada"].mrr >= 0.8
 
 
 def test_reordenar_mejora_el_orden(resultados):
