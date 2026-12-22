@@ -3,7 +3,7 @@
 import math
 import re
 
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from docuconsulta.asistente import extraer_citas
@@ -69,6 +69,8 @@ def test_las_citas_siempre_apuntan_a_una_fuente_existente(texto, total):
     assert len(citas) == len(set(citas))
 
 
+# Sin límite de tiempo: la primera lectura de cada formato importa su librería.
+@settings(deadline=None)
 @given(
     st.sampled_from(["pdf", "docx", "xlsx", "csv", "html", "md", "txt"]), st.binary(max_size=400)
 )
