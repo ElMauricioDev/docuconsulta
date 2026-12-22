@@ -1,0 +1,114 @@
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  estilo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check .
+      - run: ruff format --check .
+
+  pruebas:
+    name: pruebas (${{ matrix.sistema }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # La versión de PyTorch para CPU evita descargar varios GB de CUDA.
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[dev]"
+      - name: Unitarias
+        run: pytest tests/unitarios --cov=docuconsulta --cov-report=
+      - name: Integración
+        run: pytest tests/integracion --cov=docuconsulta --cov-append --cov-report=
+      - name: Propiedades
+        run: pytest tests/propiedades --cov=docuconsulta --cov-append --cov-report=
+      - name: Seguridad
+        run: pytest tests/seguridad --cov=docuconsulta --cov-append --cov-report=
+      - name: Extremo a extremo
+        run: pytest tests/extremo_a_extremo
+      - name: Cobertura mínima
+        run: coverage report --fail-under=85
+
+  rendimiento:
+    needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[dev]"
+      - run: pytest tests/rendimiento
+
+  calidad:
+    needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: modelos-${{ hashFiles('src/docuconsulta/config.py') }}
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[dev]"
+      - run: pytest tests/calidad
+
+  iniciador:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: En un equipo limpio, la revisión informa lo que falta
+        shell: pwsh
+        run: |
+          $salida = cmd /c ".\iniciar.bat --revisar" | Out-String
+          $codigo = $LASTEXITCODE
+          Write-Output $salida
+          if ($codigo -ne 1 -or $salida -notmatch "Entorno virtual: falta") { exit 1 }
+          exit 0

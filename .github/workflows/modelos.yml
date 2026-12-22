@@ -1,0 +1,35 @@
+name: Comparar modelos
+
+on:
+  workflow_dispatch:
+    inputs:
+      combinaciones:
+        description: "Pares EMBEDDINGS+REORDENADOR separados por espacios"
+        required: true
+        default: >-
+          sentence-transformers/all-MiniLM-L6-v2+cross-encoder/ms-marco-MiniLM-L-6-v2
+          intfloat/multilingual-e5-small+cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+
+permissions:
+  contents: read
+
+jobs:
+  comparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e .
+      - name: Medir
+        env:
+          COMBINACIONES: ${{ inputs.combinaciones }}
+        run: |
+          set -o pipefail
+          read -r -a pares <<< "$COMBINACIONES"
+          python herramientas/comparar_modelos.py "${pares[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
