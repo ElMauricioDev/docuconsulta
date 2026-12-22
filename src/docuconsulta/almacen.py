@@ -1,10 +1,13 @@
 """Persistencia de colecciones en ChromaDB, con un índice BM25 derivado de cada una."""
 
 import hashlib
+import itertools
 import re
+import secrets
 import threading
 import unicodedata
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 
 import chromadb
@@ -40,10 +43,10 @@ RustBindingsAPI.start = _iniciar_con_cache_amplia
 
 
 def _identificador(titulo: str) -> str:
-    """Nombre válido para Chroma. El hash evita choques entre títulos que se simplifican igual."""
+    """Nombre válido para Chroma. La parte aleatoria permite repetir títulos de la papelera."""
     plano = unicodedata.normalize("NFKD", titulo).encode("ascii", "ignore").decode().lower()
     base = re.sub(r"[^a-z0-9]+", "-", plano).strip("-")[:40].strip("-") or "coleccion"
-    return f"{base}-{hashlib.sha256(titulo.encode()).hexdigest()[:8]}"
+    return f"{base}-{secrets.token_hex(4)}"
 
 
 def _a_fragmento(id_: str, texto: str, meta: dict) -> Fragmento:
@@ -65,44 +68,93 @@ class Almacen:
 
     # --- Colecciones ---
 
-    def crear_coleccion(self, titulo: str) -> Coleccion:
+    def crear_coleccion(self, titulo: str, incluida: str = "") -> Coleccion:
         titulo = " ".join(titulo.split())
         if not titulo:
             raise ErrorAplicacion("La colección necesita un nombre.")
         id_ = _identificador(titulo)
         with self._cerrojo:
-            if any(c.id == id_ for c in self.colecciones()):
+            if any(c.titulo == titulo for c in self.colecciones()):
                 raise ErrorAplicacion(f"Ya existe la colección «{titulo}».")
             self._cliente.create_collection(
                 id_,
-                metadata={"titulo": titulo, "modelo": self._embedder.nombre},
+                metadata={
+                    "titulo": titulo,
+                    "modelo": self._embedder.nombre,
+                    "incluida": incluida,
+                },
                 configuration={"hnsw": {"space": "cosine"}},
                 embedding_function=None,
             )
-        return Coleccion(id_, titulo, 0, 0)
+        return Coleccion(id_, titulo, 0, 0, incluida)
 
     def colecciones(self) -> list[Coleccion]:
-        lista = [self._describir(c) for c in self._cliente.list_collections()]
-        return sorted(lista, key=lambda c: c.titulo.lower())
+        return sorted(self._listar(eliminadas=False), key=lambda c: c.titulo.lower())
+
+    def _listar(self, *, eliminadas: bool) -> list[Coleccion]:
+        return [
+            self._describir(c)
+            for c in self._cliente.list_collections()
+            if bool((c.metadata or {}).get("eliminada")) == eliminadas
+        ]
 
     @staticmethod
     def _describir(coleccion) -> Coleccion:
         metas = coleccion.get(include=["metadatas"])["metadatas"] or []
-        titulo = (coleccion.metadata or {}).get("titulo", coleccion.name)
-        return Coleccion(coleccion.name, titulo, len({m["doc_id"] for m in metas}), len(metas))
+        datos = coleccion.metadata or {}
+        return Coleccion(
+            coleccion.name,
+            datos.get("titulo", coleccion.name),
+            len({m["doc_id"] for m in metas}),
+            len(metas),
+            datos.get("incluida", ""),
+            datos.get("eliminada", ""),
+        )
 
-    def eliminar_coleccion(self, id_: str) -> None:
-        with self._cerrojo:
-            self._abrir(id_)
-            self._cliente.delete_collection(id_)
-            self._lexicos.pop(id_, None)
-
-    def _abrir(self, id_: str):
+    def _abrir(self, id_: str, *, eliminada: bool = False):
+        lugar = " en la papelera" if eliminada else ""
         try:
             coleccion = self._cliente.get_collection(id_, embedding_function=None)
         except (NotFoundError, ValueError) as e:
-            raise NoEncontrado(f"No existe la colección «{id_}».") from e
+            raise NoEncontrado(f"No existe la colección «{id_}»{lugar}.") from e
+        if bool((coleccion.metadata or {}).get("eliminada")) != eliminada:
+            raise NoEncontrado(f"No existe la colección «{id_}»{lugar}.")
         return coleccion
+
+    # --- Papelera ---
+
+    def papelera(self) -> list[Coleccion]:
+        return sorted(self._listar(eliminadas=True), key=lambda c: c.eliminada, reverse=True)
+
+    def eliminar_coleccion(self, id_: str) -> None:
+        """La mueve a la papelera: deja de verse y de consultarse, pero se puede restaurar."""
+        with self._cerrojo:
+            coleccion = self._abrir(id_)
+            fecha = datetime.now(UTC).isoformat(timespec="milliseconds")
+            coleccion.modify(metadata={**(coleccion.metadata or {}), "eliminada": fecha})
+            self._lexicos.pop(id_, None)
+
+    def restaurar_coleccion(self, id_: str) -> Coleccion:
+        with self._cerrojo:
+            coleccion = self._abrir(id_, eliminada=True)
+            datos = dict(coleccion.metadata)
+            titulo, usados = datos.get("titulo", id_), {c.titulo for c in self.colecciones()}
+            libres = (titulo if n == 1 else f"{titulo} ({n})" for n in itertools.count(1))
+            # Si entretanto se creó otra con ese nombre, ambas se conservan.
+            datos["titulo"] = next(t for t in libres if t not in usados)
+            datos["eliminada"] = ""
+            coleccion.modify(metadata=datos)
+            return self._describir(self._abrir(id_))
+
+    def borrar_definitivamente(self, id_: str) -> None:
+        with self._cerrojo:
+            self._abrir(id_, eliminada=True)
+            self._cliente.delete_collection(id_)
+
+    def vaciar_papelera(self) -> None:
+        with self._cerrojo:
+            for c in self._listar(eliminadas=True):
+                self._cliente.delete_collection(c.id)
 
     def _abrir_compatible(self, id_: str):
         """Abre una colección para leer o escribir vectores con el modelo actual."""

@@ -14,6 +14,7 @@ from docuconsulta.cargadores import CARGADORES
 from docuconsulta.config import Config
 from docuconsulta.errores import ErrorAplicacion, NoEncontrado
 from docuconsulta.evaluacion import comparar, leer_casos
+from docuconsulta.incluidas import instalar
 from docuconsulta.tipos import Estrategia
 
 _SIN_LLM = [
@@ -32,12 +33,16 @@ def _resolver(asistente: Asistente, nombre: str) -> str:
     raise NoEncontrado(f"No existe la colección «{nombre}».")
 
 
-def _precargar(asistente: Asistente) -> None:
+def _precargar(asistente: Asistente, preparando: threading.Event) -> None:
     try:
+        instalar(asistente.almacen, asistente.config.directorio_datos)
+        preparando.clear()
         asistente.precargar()
         print("Modelos listos.")
     except Exception as e:  # el servidor sigue siendo útil para gestionar documentos
         print(f"Aviso: {e}", file=sys.stderr)
+    finally:
+        preparando.clear()
 
 
 def _ya_esta_abierto(direccion: str) -> bool:
@@ -80,9 +85,11 @@ def _servir(a: Asistente, args: argparse.Namespace) -> int:
     from docuconsulta.api import LOCALES, crear_api
 
     host, puerto, direccion = _direccion(args, a.config)
-    app = crear_api(a, LOCALES if host in LOCALES else ("*",))
+    preparando = threading.Event()
+    preparando.set()
+    app = crear_api(a, LOCALES if host in LOCALES else ("*",), preparando)
     print(f"Interfaz: {direccion}   API: {direccion}/docs")
-    threading.Thread(target=_precargar, args=(a,), daemon=True).start()
+    threading.Thread(target=_precargar, args=(a, preparando), daemon=True).start()
     if args.abrir:
         threading.Timer(1.5, webbrowser.open, [direccion]).start()
     uvicorn.run(app, host=host, port=puerto, log_level="warning")

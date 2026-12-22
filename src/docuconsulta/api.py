@@ -4,6 +4,7 @@ import json
 from collections.abc import Iterator
 from dataclasses import asdict
 from pathlib import Path
+from threading import Event
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -17,6 +18,7 @@ from docuconsulta import __version__
 from docuconsulta.asistente import Asistente
 from docuconsulta.errores import ErrorAplicacion, ErrorDocumento, ErrorModelo, NoEncontrado
 from docuconsulta.evaluacion import Metricas, comparar, juzgar, leer_casos
+from docuconsulta.incluidas import instalar
 from docuconsulta.tipos import (
     Coleccion,
     Documento,
@@ -28,8 +30,6 @@ from docuconsulta.tipos import (
 )
 
 WEB = Path(__file__).parent / "web"
-RECURSOS = WEB / "recursos"
-EJEMPLO = "Ejemplo: Epidemiología"
 
 
 class NuevaColeccion(BaseModel):
@@ -73,7 +73,13 @@ _CODIGOS = {NoEncontrado: 404, ErrorDocumento: 422, ErrorModelo: 503}
 LOCALES = ("127.0.0.1", "localhost")
 
 
-def crear_api(asistente: Asistente, hosts: tuple[str, ...] = LOCALES) -> FastAPI:
+def crear_api(
+    asistente: Asistente,
+    hosts: tuple[str, ...] = LOCALES,
+    preparando: Event | None = None,
+) -> FastAPI:
+    """``preparando`` está activo mientras se instalan las colecciones incluidas."""
+    preparando = preparando or Event()
     app = FastAPI(title="DocuConsulta", version=__version__)
     # Un dominio ajeno que apunte a este equipo no debe poder leer los documentos.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(hosts))
@@ -96,8 +102,13 @@ def crear_api(asistente: Asistente, hosts: tuple[str, ...] = LOCALES) -> FastAPI
         return JSONResponse({"detail": str(error)}, _CODIGOS.get(type(error), 400))
 
     @app.get("/api/salud")
-    def salud() -> dict[str, str]:
-        return {"sistema": "docuconsulta", "estado": "ok", "version": __version__}
+    def salud() -> dict[str, str | bool]:
+        return {
+            "sistema": "docuconsulta",
+            "estado": "ok",
+            "version": __version__,
+            "preparando": preparando.is_set(),
+        }
 
     # --- Colecciones y documentos ---
 
@@ -113,13 +124,26 @@ def crear_api(asistente: Asistente, hosts: tuple[str, ...] = LOCALES) -> FastAPI
     def eliminar_coleccion(coleccion: str) -> None:
         almacen.eliminar_coleccion(coleccion)
 
-    @app.post("/api/ejemplo", status_code=201)
-    def cargar_ejemplo() -> Coleccion:
-        existente = next((c for c in almacen.colecciones() if c.titulo == EJEMPLO), None)
-        destino = existente or almacen.crear_coleccion(EJEMPLO)
-        for ruta in sorted((RECURSOS / "epidemiologia").glob("*.md")):
-            almacen.agregar(destino.id, ruta.name, ruta.read_bytes())
-        return next(c for c in almacen.colecciones() if c.id == destino.id)
+    @app.post("/api/incluidas", status_code=201)
+    def reponer_incluidas() -> list[Coleccion]:
+        instalar(almacen, asistente.config.directorio_datos, reponer=True)
+        return almacen.colecciones()
+
+    @app.get("/api/papelera")
+    def ver_papelera() -> list[Coleccion]:
+        return almacen.papelera()
+
+    @app.delete("/api/papelera", status_code=204)
+    def vaciar_papelera() -> None:
+        almacen.vaciar_papelera()
+
+    @app.post("/api/papelera/{coleccion}/restaurar")
+    def restaurar(coleccion: str) -> Coleccion:
+        return almacen.restaurar_coleccion(coleccion)
+
+    @app.delete("/api/papelera/{coleccion}", status_code=204)
+    def borrar_definitivamente(coleccion: str) -> None:
+        almacen.borrar_definitivamente(coleccion)
 
     @app.get("/api/colecciones/{coleccion}/documentos")
     def listar_documentos(coleccion: str) -> list[Documento]:

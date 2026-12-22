@@ -12,9 +12,9 @@ La frase resaltada es la del fragmento citado que más se parece a la respuesta.
 
 | Sección | Para qué sirve |
 |---|---|
-| Inicio | Ver qué hace el sistema y probarlo con un ejemplo |
+| Inicio | Ver qué hace el sistema y elegir una colección para preguntar |
 | Conversación | Preguntar y revisar las fuentes |
-| Biblioteca | Crear colecciones y subir, ver o eliminar documentos |
+| Biblioteca | Crear colecciones, subir documentos y recuperar lo eliminado |
 | Evaluación | Medir qué búsqueda funciona mejor |
 | Tutorial | Aprender a usar el sistema paso a paso |
 | Documentación | Consultar cómo funciona cada parte |
@@ -29,6 +29,20 @@ La frase resaltada es la del fragmento citado que más se parece a la respuesta.
 | Qué necesita | Un navegador actual | Python y Ollama; `iniciar.bat` los instala |
 
 La versión en línea descarga un buscador de unos 120 MB la primera vez y lo conserva en el navegador. Mientras tanto, o si no se puede descargar, busca por palabras exactas.
+
+## Colecciones incluidas y papelera
+
+El sistema trae cinco colecciones para practicar: Astronomía, Bases de datos, Cuerpo humano, Epidemiología e Historia del Perú. Son textos breves de estudio; no los uses como fuente médica ni oficial.
+
+Al eliminar una colección, va a la **papelera** de la Biblioteca:
+
+- **Restaurar** la devuelve con todos sus documentos. Si ya hay otra con el mismo nombre, se le añade un número.
+- **Borrar para siempre** y **Vaciar papelera** no se pueden deshacer.
+- La papelera no se vacía sola.
+
+Las colecciones incluidas que elimines no reaparecen por sí solas. Para tenerlas de nuevo, pulsa **Recuperarlas** en la Biblioteca.
+
+Los documentos sueltos que elimines de una colección no pasan por la papelera.
 
 ## Archivos admitidos
 

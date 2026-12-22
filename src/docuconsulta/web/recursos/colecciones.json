@@ -1,0 +1,104 @@
+[
+  {
+    "carpeta": "astronomia",
+    "titulo": "Astronomía",
+    "documentos": [
+      "agujeros-negros.md",
+      "exoplanetas.md",
+      "jupiter.md",
+      "luna.md",
+      "marte.md",
+      "saturno.md",
+      "sol.md",
+      "telescopio-james-webb.md",
+      "via-lactea.md"
+    ],
+    "sugerencias": [
+      "¿Cuánto tarda la luz del Sol en llegar a la Tierra?",
+      "¿Cuál es el volcán más grande del sistema solar?",
+      "¿De qué están hechos los anillos de Saturno?"
+    ]
+  },
+  {
+    "carpeta": "bases-de-datos",
+    "titulo": "Bases de datos",
+    "documentos": [
+      "bases-nosql.md",
+      "bases-vectoriales.md",
+      "copias-de-seguridad.md",
+      "indices.md",
+      "lenguaje-sql.md",
+      "modelo-relacional.md",
+      "normalizacion.md",
+      "teorema-cap.md",
+      "transacciones-acid.md"
+    ],
+    "sugerencias": [
+      "¿Quién propuso el modelo relacional?",
+      "¿Qué significa ACID?",
+      "¿Qué desventaja tienen los índices?"
+    ]
+  },
+  {
+    "carpeta": "cuerpo-humano",
+    "titulo": "Cuerpo humano",
+    "documentos": [
+      "cerebro.md",
+      "corazon.md",
+      "digestion.md",
+      "esqueleto.md",
+      "musculos.md",
+      "piel.md",
+      "pulmones.md",
+      "rinones.md",
+      "sangre.md"
+    ],
+    "sugerencias": [
+      "¿Cuántos huesos tiene un adulto?",
+      "¿Cuánto viven los glóbulos rojos?",
+      "¿Qué órgano produce la bilis?"
+    ]
+  },
+  {
+    "carpeta": "epidemiologia",
+    "titulo": "Epidemiología",
+    "documentos": [
+      "dengue-brote-loreto.md",
+      "dengue-control-vectorial.md",
+      "dengue-dengvaxia-iquitos.md",
+      "eda-brote-cajamarca.md",
+      "eda-rehidratacion-zinc.md",
+      "eda-vacuna-rotavirus.md",
+      "malaria-resistencia-cloroquina.md",
+      "malaria-tafenoquina.md",
+      "malaria-vivax-piura.md",
+      "tb-genexpert-pediatrica.md",
+      "tb-mdr-lima.md",
+      "tb-xdr-bpalm.md"
+    ],
+    "sugerencias": [
+      "¿Cuántos casos de dengue hubo en Loreto?",
+      "¿Cómo se trata a un niño con diarrea?",
+      "¿Qué se usa si la cloroquina no funciona?"
+    ]
+  },
+  {
+    "carpeta": "historia-del-peru",
+    "titulo": "Historia del Perú",
+    "documentos": [
+      "caral.md",
+      "conquista.md",
+      "guerra-del-pacifico.md",
+      "imperio-inca.md",
+      "independencia.md",
+      "lineas-de-nasca.md",
+      "machu-picchu.md",
+      "tupac-amaru-ii.md"
+    ],
+    "sugerencias": [
+      "¿Cuál es la civilización más antigua de América?",
+      "¿Quién estudió las líneas de Nasca?",
+      "¿Cuándo se proclamó la independencia?"
+    ]
+  }
+]

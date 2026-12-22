@@ -1,0 +1,10 @@
+pregunta,documento
+¿Quién propuso el modelo relacional?,modelo-relacional.md
+¿Qué significa ACID?,transacciones-acid.md
+¿Qué desventaja tienen los índices?,indices.md
+¿Qué exige la primera forma normal?,normalizacion.md
+¿En qué año se volvió SQL un estándar?,lenguaje-sql.md
+¿Qué base de datos sirve para guardar grafos?,bases-nosql.md
+¿Qué hay que sacrificar si se corta la red entre servidores?,teorema-cap.md
+¿Cuántas copias de los datos conviene tener?,copias-de-seguridad.md
+¿Qué índice se usa para buscar vectores parecidos?,bases-vectoriales.md

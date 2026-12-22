@@ -50,6 +50,8 @@ class Coleccion:
     titulo: str
     documentos: int
     fragmentos: int
+    incluida: str = ""  # carpeta de origen si vino con el sistema
+    eliminada: str = ""  # fecha en que se movió a la papelera
 
 
 @dataclass(frozen=True)
