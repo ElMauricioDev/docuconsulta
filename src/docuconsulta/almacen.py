@@ -79,14 +79,17 @@ class Almacen:
                 configuration={"hnsw": {"space": "cosine"}},
                 embedding_function=None,
             )
-        return Coleccion(id_, titulo, 0)
+        return Coleccion(id_, titulo, 0, 0)
 
     def colecciones(self) -> list[Coleccion]:
-        lista = [
-            Coleccion(c.name, (c.metadata or {}).get("titulo", c.name), c.count())
-            for c in self._cliente.list_collections()
-        ]
+        lista = [self._describir(c) for c in self._cliente.list_collections()]
         return sorted(lista, key=lambda c: c.titulo.lower())
+
+    @staticmethod
+    def _describir(coleccion) -> Coleccion:
+        metas = coleccion.get(include=["metadatas"])["metadatas"] or []
+        titulo = (coleccion.metadata or {}).get("titulo", coleccion.name)
+        return Coleccion(coleccion.name, titulo, len({m["doc_id"] for m in metas}), len(metas))
 
     def eliminar_coleccion(self, id_: str) -> None:
         with self._cerrojo:

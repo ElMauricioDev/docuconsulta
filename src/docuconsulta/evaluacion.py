@@ -5,7 +5,7 @@ import io
 import json
 import math
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
@@ -81,7 +81,6 @@ def comparar(
     casos: list[Caso],
     estrategias: Iterable[Estrategia],
     k: int = 5,
-    avance: Callable[[float, str], None] | None = None,
 ) -> list[Metricas]:
     """Ejecuta todos los casos con cada estrategia."""
     nombres = {d.nombre for d in asistente.almacen.documentos(coleccion)}
@@ -89,11 +88,8 @@ def comparar(
     if ausentes:
         raise ErrorAplicacion(f"La colección no contiene: {', '.join(ausentes)}.")
 
-    estrategias = list(estrategias)
     tabla = []
-    for n, estrategia in enumerate(estrategias):
-        if avance:
-            avance(n / len(estrategias), str(estrategia))
+    for estrategia in estrategias:
         # Una búsqueda previa evita atribuir a la primera medición la carga de los modelos.
         asistente.recuperador.buscar(coleccion, casos[0].pregunta, estrategia, k)
         puntos, tiempos = [], []

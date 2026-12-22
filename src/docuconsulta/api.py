@@ -1,15 +1,22 @@
-"""API REST. La interfaz web se monta sobre la misma aplicación."""
+"""API REST y servidor de la interfaz web."""
 
+import json
+from collections.abc import Iterator
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from docuconsulta import __version__
 from docuconsulta.asistente import Asistente
 from docuconsulta.errores import ErrorAplicacion, ErrorDocumento, ErrorModelo, NoEncontrado
+from docuconsulta.evaluacion import Metricas, comparar, juzgar, leer_casos
 from docuconsulta.tipos import (
     Coleccion,
     Documento,
@@ -19,6 +26,10 @@ from docuconsulta.tipos import (
     Respuesta,
     Resultado,
 )
+
+WEB = Path(__file__).parent / "web"
+RECURSOS = WEB / "recursos"
+EJEMPLO = "Ejemplo: Epidemiología"
 
 
 class NuevaColeccion(BaseModel):
@@ -40,13 +51,45 @@ class Pregunta(Busqueda):
     historial: list[MensajePrevio] = []
 
 
+class Evaluacion(BaseModel):
+    csv: str = Field(max_length=1_000_000)
+    estrategias: list[Estrategia] = Field(min_length=1)
+    k: int = Field(5, ge=1, le=20)
+
+
+class Juicio(BaseModel):
+    pregunta: str = Field(min_length=1, max_length=2000)
+    referencia: str = Field("", max_length=5000)
+
+
+class Veredicto(BaseModel):
+    texto: str
+    puntajes: dict[str, int]
+
+
 _CODIGOS = {NoEncontrado: 404, ErrorDocumento: 422, ErrorModelo: 503}
 
 
-def crear_api(asistente: Asistente) -> FastAPI:
+LOCALES = ("127.0.0.1", "localhost")
+
+
+def crear_api(asistente: Asistente, hosts: tuple[str, ...] = LOCALES) -> FastAPI:
     app = FastAPI(title="DocuConsulta", version=__version__)
+    # Un dominio ajeno que apunte a este equipo no debe poder leer los documentos.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(hosts))
     almacen = asistente.almacen
     limite = asistente.config.max_mb_archivo * 1024 * 1024
+
+    @app.middleware("http")
+    async def solo_misma_pagina(peticion: Request, siguiente):
+        """Impide que otra página abierta en el navegador use la API sin permiso."""
+        origen = peticion.headers.get("origin")
+        if origen and urlsplit(origen).netloc != peticion.headers.get("host"):
+            return JSONResponse({"detail": "Origen no permitido."}, 403)
+        respuesta = await siguiente(peticion)
+        # Al actualizar el programa, el navegador no debe mezclar archivos de dos versiones.
+        respuesta.headers.setdefault("Cache-Control", "no-cache")
+        return respuesta
 
     @app.exception_handler(ErrorAplicacion)
     def _error(_: Request, error: ErrorAplicacion) -> JSONResponse:
@@ -55,6 +98,8 @@ def crear_api(asistente: Asistente) -> FastAPI:
     @app.get("/api/salud")
     def salud() -> dict[str, str]:
         return {"sistema": "docuconsulta", "estado": "ok", "version": __version__}
+
+    # --- Colecciones y documentos ---
 
     @app.get("/api/colecciones")
     def listar_colecciones() -> list[Coleccion]:
@@ -67,6 +112,14 @@ def crear_api(asistente: Asistente) -> FastAPI:
     @app.delete("/api/colecciones/{coleccion}", status_code=204)
     def eliminar_coleccion(coleccion: str) -> None:
         almacen.eliminar_coleccion(coleccion)
+
+    @app.post("/api/ejemplo", status_code=201)
+    def cargar_ejemplo() -> Coleccion:
+        existente = next((c for c in almacen.colecciones() if c.titulo == EJEMPLO), None)
+        destino = existente or almacen.crear_coleccion(EJEMPLO)
+        for ruta in sorted((RECURSOS / "epidemiologia").glob("*.md")):
+            almacen.agregar(destino.id, ruta.name, ruta.read_bytes())
+        return next(c for c in almacen.colecciones() if c.id == destino.id)
 
     @app.get("/api/colecciones/{coleccion}/documentos")
     def listar_documentos(coleccion: str) -> list[Documento]:
@@ -83,13 +136,50 @@ def crear_api(asistente: Asistente) -> FastAPI:
     def eliminar_documento(coleccion: str, documento: str) -> None:
         almacen.eliminar_documento(coleccion, documento)
 
+    # --- Preguntas ---
+
     @app.post("/api/colecciones/{coleccion}/buscar")
     def buscar(coleccion: str, datos: Busqueda) -> list[Resultado]:
         return asistente.recuperador.buscar(coleccion, datos.consulta, datos.estrategia, datos.k)
 
+    def argumentos(coleccion: str, datos: Pregunta) -> tuple:
+        historial = [Mensaje(m.rol, m.contenido) for m in datos.historial]
+        return coleccion, datos.consulta, historial, datos.estrategia, datos.k
+
     @app.post("/api/colecciones/{coleccion}/preguntar")
     def preguntar(coleccion: str, datos: Pregunta) -> Respuesta:
-        historial = [Mensaje(m.rol, m.contenido) for m in datos.historial]
-        return asistente.preguntar(coleccion, datos.consulta, historial, datos.estrategia, datos.k)
+        return asistente.preguntar(*argumentos(coleccion, datos))
 
+    @app.post("/api/colecciones/{coleccion}/preguntar/flujo")
+    def preguntar_flujo(coleccion: str, datos: Pregunta) -> StreamingResponse:
+        """Respuesta por partes, una línea JSON por avance. Las fuentes van solo en la primera."""
+        almacen.documentos(coleccion)  # un 404 debe salir antes de empezar a transmitir
+
+        def lineas() -> Iterator[str]:
+            enviadas = False
+            try:
+                for r in asistente.transmitir(*argumentos(coleccion, datos)):
+                    parte = {"texto": r.texto, "citadas": r.citadas}
+                    if not enviadas:
+                        parte["fuentes"] = [asdict(f) for f in r.fuentes]
+                        enviadas = True
+                    yield json.dumps(parte, ensure_ascii=False) + "\n"
+            except ErrorAplicacion as e:
+                yield json.dumps({"error": str(e)}, ensure_ascii=False) + "\n"
+
+        return StreamingResponse(lineas(), media_type="application/x-ndjson")
+
+    # --- Evaluación ---
+
+    @app.post("/api/colecciones/{coleccion}/evaluar")
+    def evaluar(coleccion: str, datos: Evaluacion) -> list[Metricas]:
+        return comparar(asistente, coleccion, leer_casos(datos.csv), datos.estrategias, datos.k)
+
+    @app.post("/api/colecciones/{coleccion}/juzgar")
+    def juzgar_respuesta(coleccion: str, datos: Juicio) -> Veredicto:
+        respuesta = asistente.preguntar(coleccion, datos.pregunta)
+        puntajes = juzgar(asistente, datos.pregunta, respuesta, datos.referencia)
+        return Veredicto(texto=respuesta.texto, puntajes=puntajes)
+
+    app.mount("/", StaticFiles(directory=WEB, html=True))
     return app

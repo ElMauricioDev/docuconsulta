@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>DocuConsulta: pregunta a tus documentos</title>
+    <meta
+      name="description"
+      content="Pregunta a tus propios documentos y ve la frase exacta de donde sale cada respuesta."
+    />
+    <meta property="og:title" content="DocuConsulta" />
+    <meta
+      property="og:description"
+      content="Pregunta a tus propios documentos y ve la frase exacta de donde sale cada respuesta."
+    />
+    <meta name="theme-color" content="#0b6e5e" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' blob: https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data: https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="icon" href="icono.svg" type="image/svg+xml" />
+    <link rel="preload" href="vendor/bricolage.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="estilos.css" />
+    <script src="tema.js"></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <noscript>DocuConsulta necesita JavaScript para leer tus documentos.</noscript>
+    </div>
+  </body>
+</html>

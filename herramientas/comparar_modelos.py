@@ -7,10 +7,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from docuconsulta.api import RECURSOS
 from docuconsulta.asistente import Asistente
 from docuconsulta.config import Config
 from docuconsulta.evaluacion import comparar, leer_casos
-from docuconsulta.interfaz import RECURSOS
 from docuconsulta.tipos import Estrategia
 
 ESTRATEGIAS = [Estrategia.REORDENADA, Estrategia.HIBRIDA, Estrategia.VECTORIAL]

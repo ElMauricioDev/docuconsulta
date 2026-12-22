@@ -2,10 +2,10 @@
 
 import pytest
 
+from docuconsulta.api import RECURSOS
 from docuconsulta.asistente import Asistente
 from docuconsulta.config import Config
 from docuconsulta.evaluacion import comparar, leer_casos
-from docuconsulta.interfaz import RECURSOS
 from docuconsulta.tipos import Estrategia
 
 pytestmark = pytest.mark.calidad

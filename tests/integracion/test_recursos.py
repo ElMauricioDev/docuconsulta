@@ -3,10 +3,11 @@
 import re
 from pathlib import Path
 
+from docuconsulta.api import RECURSOS, WEB
 from docuconsulta.cargadores import CARGADORES
 from docuconsulta.config import Config
 from docuconsulta.evaluacion import leer_casos
-from docuconsulta.interfaz import ESTRATEGIAS, RECURSOS, crear_interfaz, secciones
+from docuconsulta.tipos import Estrategia
 
 RAIZ = Path(__file__).parents[2]
 
@@ -21,18 +22,31 @@ def test_las_preguntas_de_ejemplo_apuntan_a_documentos_existentes():
     assert set().union(*(c.esperados for c in casos)) == existentes
 
 
-def test_la_documentacion_menciona_formatos_estrategias_y_pestanas(asistente):
-    partes = dict(secciones(leer(RECURSOS / "documentacion.md")))
+def test_la_documentacion_menciona_formatos_estrategias_y_secciones():
+    texto = leer(RECURSOS / "documentacion.md")
+    partes = {s.split("\n", 1)[0]: s for s in re.split(r"^## ", texto, flags=re.M)[1:]}
     formatos = partes["Archivos admitidos"].lower()
     assert all(e.strip(".") in formatos for e in CARGADORES if e not in (".htm", ".md"))
-    busquedas = partes["Formas de búsqueda"]
-    assert all(nombre.split(" (")[0] in busquedas for nombre, _ in ESTRATEGIAS)
 
-    pestanas = {
-        b.label for b in crear_interfaz(asistente).blocks.values() if type(b).__name__ == "Tab"
-    }
-    descritas = set(re.findall(r"^\| (\w+) \|", partes["Qué hay en cada pestaña"], re.M))
-    assert descritas - {"Pestaña"} <= pestanas
+    nombres = dict(re.findall(r'^  (\w+): \["([^"]+)"', leer(WEB / "componentes.js"), re.M))
+    assert set(nombres) == {str(e) for e in Estrategia}
+    assert all(n in partes["Formas de búsqueda"] for n in nombres.values())
+
+    vistas = re.findall(r'^  \["\w+", "([^"]+)", "\w+", \w+\],$', leer(WEB / "app.js"), re.M)
+    descritas = re.findall(r"^\| ([\wó]+) \|", partes["Qué hay en cada sección"], re.M)
+    assert len(vistas) == 6
+    assert set(descritas) - {"Sección"} == set(vistas)
+
+
+def test_la_web_acepta_los_mismos_formatos_que_el_sistema():
+    formatos = re.search(r"formatos = (\[.+\]);", leer(WEB / "motor/servidor.js")).group(1)
+    assert {f".{f}" for f in re.findall(r"\w+", formatos)} == set(CARGADORES)
+
+
+def test_los_archivos_que_enlaza_la_web_existen():
+    for ruta in [WEB / "index.html", *WEB.glob("*.js"), *WEB.glob("vistas/*.js")]:
+        enlaces = re.findall(r'(?:from|src=|href=)\s*"([\w./-]+\.\w+)"', leer(ruta))
+        assert all((ruta.parent / e).is_file() or (WEB / e).is_file() for e in enlaces), ruta
 
 
 def test_el_archivo_env_de_ejemplo_coincide_con_la_configuracion(monkeypatch):

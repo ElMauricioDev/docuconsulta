@@ -8,13 +8,13 @@ from fastapi.testclient import TestClient
 
 from docuconsulta.api import crear_api
 from docuconsulta.config import Config
-from docuconsulta.interfaz import RECURSOS, crear_app, formatear_fuentes
-from docuconsulta.tipos import Fragmento, Resultado
 
 
 @pytest.fixture
 def cliente(asistente):
-    return TestClient(crear_api(asistente), raise_server_exceptions=False)
+    return TestClient(
+        crear_api(asistente), base_url="http://localhost", raise_server_exceptions=False
+    )
 
 
 def subir(cliente, coleccion, nombre, datos):
@@ -33,17 +33,6 @@ def test_el_nombre_del_archivo_no_permite_salir_de_la_carpeta(cliente, coleccion
 @pytest.mark.parametrize("id_", ["..%2F..%2Fetc", "' OR 1=1 --", "a" * 600, "%00"])
 def test_identificadores_maliciosos_no_provocan_errores_internos(cliente, id_):
     assert cliente.get(f"/api/colecciones/{id_}/documentos").status_code in (400, 404)
-
-
-def test_el_contenido_activo_de_un_documento_no_llega_a_la_pagina():
-    texto = "```\n<script>alert(1)</script>\n```\n![x](http://malo.example/robo)"
-    fuente = Resultado(Fragmento("i", texto, "d", "`<b>`.pdf", 0), 1.0)
-    salida = formatear_fuentes([fuente], [])
-    # Todo el texto del documento queda dentro de un único bloque de código.
-    inicio, fin = salida.index("```text\n"), salida.rindex("\n```")
-    assert salida.count("```") == 2
-    assert inicio < salida.index("<script>") < fin
-    assert inicio < salida.index("malo.example") < fin
 
 
 def test_las_instrucciones_de_un_documento_se_envian_como_datos(asistente, coleccion, llm):
@@ -93,17 +82,23 @@ def test_rechaza_archivos_y_consultas_demasiado_grandes(cliente, coleccion):
     assert r.status_code == 422
 
 
-def test_la_web_no_entrega_archivos_del_equipo(asistente, tmp_path):
-    privado = tmp_path / "privado.txt"
-    privado.write_text("CLAVE-PRIVADA")
-    with TestClient(crear_app(asistente)) as cliente:
-        r = cliente.get(f"/gradio_api/file={privado}")
-        assert r.status_code in (403, 404)
-        assert "CLAVE-PRIVADA" not in r.text
-        assert (
-            cliente.get(f"/gradio_api/file={RECURSOS / 'epidemiologia-preguntas.csv'}").status_code
-            == 200
-        )
+@pytest.mark.parametrize("ruta", ["/../api.py", "/%2e%2e/api.py", "/..%2Fapi.py", "/..%5Capi.py"])
+def test_la_web_no_entrega_archivos_del_equipo(cliente, ruta):
+    r = cliente.get(ruta)
+    assert r.status_code == 404
+    assert "crear_api" not in r.text
+
+
+def test_otra_pagina_abierta_en_el_navegador_no_puede_usar_la_api(cliente):
+    ajeno = {"Origin": "https://malo.example"}
+    assert cliente.post("/api/ejemplo", headers=ajeno).status_code == 403
+    assert cliente.get("/api/colecciones").json() == []
+    propio = {"Origin": "http://localhost"}
+    assert cliente.get("/api/colecciones", headers=propio).status_code == 200
+
+
+def test_un_dominio_ajeno_que_apunta_al_equipo_es_rechazado(cliente):
+    assert cliente.get("/api/colecciones", headers={"Host": "malo.example"}).status_code == 400
 
 
 def test_por_defecto_solo_acepta_conexiones_locales():

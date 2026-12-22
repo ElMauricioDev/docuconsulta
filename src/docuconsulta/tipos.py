@@ -48,6 +48,7 @@ class Documento:
 class Coleccion:
     id: str
     titulo: str
+    documentos: int
     fragmentos: int
 
 

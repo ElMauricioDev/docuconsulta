@@ -77,10 +77,10 @@ def _elegir_puerto(args: argparse.Namespace) -> bool:
 def _servir(a: Asistente, args: argparse.Namespace) -> int:
     import uvicorn
 
-    from docuconsulta.interfaz import crear_app
+    from docuconsulta.api import LOCALES, crear_api
 
     host, puerto, direccion = _direccion(args, a.config)
-    app = crear_app(a)
+    app = crear_api(a, LOCALES if host in LOCALES else ("*",))
     print(f"Interfaz: {direccion}   API: {direccion}/docs")
     threading.Thread(target=_precargar, args=(a,), daemon=True).start()
     if args.abrir:
