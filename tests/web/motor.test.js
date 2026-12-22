@@ -21,6 +21,15 @@ test("las oraciones no se cortan en decimales ni incluyen títulos", () => {
   ]);
 });
 
+test("las abreviaturas no cortan la oración", () => {
+  const texto = "Se trazaron desde el 500 a. C. Hasta hoy perduran. El Dr. Ruiz citó el art. 5. Fin de año.";
+  assert.deepEqual(oraciones(texto), [
+    "Se trazaron desde el 500 a. C. Hasta hoy perduran.",
+    "El Dr. Ruiz citó el art. 5.",
+    "Fin de año.",
+  ]);
+});
+
 test("un CSV sin las columnas necesarias explica qué falta", () => {
   assert.throws(() => leerCasos("a,b\n1,2"), /columnas «pregunta» y «documento»/);
   assert.throws(() => leerCasos("pregunta,documento\n,\n"), /no contiene preguntas/);

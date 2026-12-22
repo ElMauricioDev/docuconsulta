@@ -31,10 +31,22 @@ export function dividir(texto, tamano = 700, solape = 120) {
   return fragmentos.filter(Boolean);
 }
 
+// Un punto tras una sola letra («a. C.», «J. Pérez») o una abreviatura no termina la oración.
+const ABREVIATURA = /(?<![\p{L}\p{N}])(?:\p{L}|dra?|sra?|ing|lic|prof|art|n[uú]m|p[aá]gs?|av|aprox)\.$/iu;
+
 export function oraciones(texto) {
   return texto
     .replace(/^#+ .*$/gm, "")
-    .split(/(?<=[.!?])\s+(?=[\p{Lu}\d¿¡])|\n+/u)
+    .split(/\n+/)
+    .flatMap((linea) =>
+      linea.split(/(?<=[.!?])(\s+)(?=[\p{Lu}\d¿¡])/u).reduce((lista, parte, i) => {
+        // Las posiciones impares son los espacios que separan las partes.
+        if (i % 2) return lista;
+        if (i && ABREVIATURA.test(lista.at(-1))) lista.push(`${lista.pop()} ${parte}`);
+        else lista.push(parte);
+        return lista;
+      }, []),
+    )
     .map((o) => o.trim())
     .filter((o) => o.length > 3);
 }
