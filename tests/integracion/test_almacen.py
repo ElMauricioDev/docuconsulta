@@ -111,3 +111,16 @@ def test_muchas_colecciones_siguen_disponibles_tras_reiniciar(asistente):
     for _ in range(2):
         for id_ in ids:
             assert len(reabierto.buscar_vectorial(id_, "prueba", 1)) == 1
+
+
+def test_una_coleccion_de_otro_modelo_se_puede_ver_y_eliminar(asistente, coleccion):
+    asistente._embedder.nombre = "modelo-nuevo"
+    almacen = asistente.almacen
+    assert len(almacen.documentos(coleccion)) == 3
+    for accion in (almacen.buscar_vectorial, almacen.buscar_lexica):
+        with pytest.raises(ErrorAplicacion, match="modelo-nuevo"):
+            accion(coleccion, "gatos", 1)
+    with pytest.raises(ErrorAplicacion, match="modelo-nuevo"):
+        almacen.agregar(coleccion, "otro.txt", b"texto")
+    almacen.eliminar_coleccion(coleccion)
+    assert almacen.colecciones() == []

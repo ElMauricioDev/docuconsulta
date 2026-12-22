@@ -99,6 +99,11 @@ class Almacen:
             coleccion = self._cliente.get_collection(id_, embedding_function=None)
         except (NotFoundError, ValueError) as e:
             raise NoEncontrado(f"No existe la colección «{id_}».") from e
+        return coleccion
+
+    def _abrir_compatible(self, id_: str):
+        """Abre una colección para leer o escribir vectores con el modelo actual."""
+        coleccion = self._abrir(id_)
         modelo = (coleccion.metadata or {}).get("modelo")
         if modelo != self._embedder.nombre:
             # Vectores de modelos distintos no son comparables aunque coincida la dimensión.
@@ -112,7 +117,7 @@ class Almacen:
 
     def agregar(self, coleccion_id: str, nombre: str, datos: bytes) -> Ingesta:
         """Indexa un archivo. Si ya había otro con el mismo nombre, lo reemplaza."""
-        coleccion = self._abrir(coleccion_id)
+        coleccion = self._abrir_compatible(coleccion_id)
         # Se admiten rutas de Windows y POSIX: solo interesa el nombre.
         nombre = re.split(r"[\\/]", nombre)[-1]
         doc_id = hashlib.sha256(datos).hexdigest()[:16]
@@ -170,7 +175,7 @@ class Almacen:
     # --- Búsqueda ---
 
     def buscar_vectorial(self, coleccion_id: str, consulta: str, k: int) -> list[Resultado]:
-        coleccion = self._abrir(coleccion_id)
+        coleccion = self._abrir_compatible(coleccion_id)
         total = coleccion.count()
         if not total:
             return []
@@ -190,7 +195,7 @@ class Almacen:
 
     def _lexico(self, coleccion_id: str) -> tuple[IndiceBM25, list[Fragmento]]:
         with self._cerrojo:
-            coleccion = self._abrir(coleccion_id)
+            coleccion = self._abrir_compatible(coleccion_id)
             guardado = self._lexicos.get(coleccion_id)
             if guardado:
                 return guardado
