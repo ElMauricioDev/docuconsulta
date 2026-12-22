@@ -159,6 +159,31 @@ def excel():
     return libro
 
 
+def pdf():
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    documento = PdfWriter()
+    fuente = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    for texto in (b"Contrato numero 77", b"Vence en marzo"):
+        hoja = documento.add_blank_page(300, 200)
+        hoja[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): fuente})}
+        )
+        contenido = DecodedStreamObject()
+        contenido.set_data(b"BT /F1 12 Tf 20 100 Td (" + texto + b") Tj ET")
+        hoja[NameObject("/Contents")] = contenido
+    memoria = io.BytesIO()
+    documento.write(memoria)
+    return memoria.getvalue()
+
+
 def guardado(objeto):
     memoria = io.BytesIO()
     objeto.save(memoria)
@@ -168,6 +193,7 @@ def guardado(objeto):
 @pytest.mark.parametrize(
     ("nombre", "datos"),
     [
+        ("a.pdf", pdf),
         ("a.docx", lambda: guardado(word())),
         ("a.xlsx", lambda: guardado(excel())),
         ("a.csv", lambda: 'nombre;nota\n"Ana; María";20\nLuis;\n'.encode("cp1252")),
@@ -187,3 +213,11 @@ def test_el_navegador_lee_los_archivos_igual_que_el_programa(pagina, sitio, nomb
     )
     esperadas = [(s.texto.split(), s.ubicacion) for s in cargar(nombre, datos)]
     assert [(s["texto"].split(), s["ubicacion"]) for s in leidas] == esperadas
+
+
+def test_un_pdf_danado_avisa_y_no_se_queda_cargando(pagina, sitio):
+    pagina.goto(f"{sitio}#/biblioteca")
+    crear_coleccion(pagina, "PDF")
+    subir(pagina, ("malo.pdf", b"%PDF-1.7 roto"), ("bueno.pdf", pdf()))
+    pagina.locator(".cola .bien", has_text="2 fragmentos").wait_for()
+    assert "dañado" in pagina.locator(".cola .mal").inner_text()

@@ -2,3 +2,4 @@
 *.bat text eol=crlf
 *.png binary
 *.woff2 binary
+src/docuconsulta/web/vendor/*.js linguist-vendored -text

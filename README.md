@@ -62,7 +62,7 @@ flowchart LR
 La página está formada solo por archivos estáticos en GitHub Pages. No hay un servidor que se apague por falta de uso: el navegador lee los archivos, los guarda en IndexedDB y ejecuta el modelo `multilingual-e5-small` con WebAssembly.
 
 - La primera visita descarga unos 120 MB del modelo desde Hugging Face y los conserva. Mientras tanto, o si ese servicio falla, busca por palabras exactas.
-- El lector de PDF se descarga de jsDelivr al abrir el primer PDF.
+- Los archivos se leen con librerías incluidas en la propia página.
 - Las colecciones pertenecen a ese navegador. Si se borran los datos de navegación, se pierden.
 
 Con la colección Epidemiología obtiene un MRR de 0.81 en la búsqueda híbrida y 0.86 por significado, casi igual que la versión instalada.

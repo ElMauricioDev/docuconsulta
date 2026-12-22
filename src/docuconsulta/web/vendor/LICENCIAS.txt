@@ -2,5 +2,6 @@ Componentes de terceros incluidos en esta carpeta
 
 preact-htm.js   Preact y htm 3.1.1 (MIT, Apache-2.0)  https://github.com/developit/htm
 fflate.js       fflate 0.8.4 (MIT)                    https://github.com/101arrowz/fflate
+pdf.js, pdf.worker.js  PDF.js 6.5.438 (Apache-2.0)    https://github.com/mozilla/pdf.js
 bricolage.woff2 Bricolage Grotesque (OFL-1.1)         https://github.com/ateliertriay/bricolage
 instrument.woff2 Instrument Sans (OFL-1.1)            https://github.com/Instrument/instrument-sans

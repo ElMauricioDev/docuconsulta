@@ -46,6 +46,7 @@ testpaths = [
 ]
 pythonpath = ["src"]
 addopts = "-ra --strict-markers"
+faulthandler_timeout = 300
 markers = [
     "rendimiento: mide tiempos y capacidad; conviene ejecutarlo sin otra carga en el equipo",
     "calidad: usa los modelos reales; descarga cerca de 1 GB la primera vez",

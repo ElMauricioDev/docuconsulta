@@ -104,7 +104,8 @@ jobs:
           key: modelos-${{ hashFiles('src/docuconsulta/config.py') }}
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[dev]"
-      - run: pytest tests/calidad
+      - run: pytest tests/calidad -v
+        timeout-minutes: 8
 
   iniciador:
     runs-on: windows-latest

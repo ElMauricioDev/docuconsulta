@@ -100,7 +100,7 @@ No uses la línea de comandos para cargar documentos mientras esta página está
 
 ## Privacidad y seguridad
 
-- **En línea:** tus documentos y preguntas no salen del navegador. La página solo descarga de internet el buscador y el lector de PDF.
+- **En línea:** tus documentos y preguntas no salen del navegador. La página solo descarga de otros sitios el buscador.
 - **Instalada:** todo se guarda en la carpeta `datos` del programa. Para hacer una copia de seguridad, ciérralo y copia esa carpeta.
 - La versión instalada no tiene usuarios ni contraseñas: solo se puede entrar desde el mismo equipo. No la abras a una red sin añadir autenticación.
 - Las respuestas pueden equivocarse aunque citen una fuente. Verifica los datos importantes.

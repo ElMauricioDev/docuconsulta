@@ -1,6 +1,5 @@
 """La versión publicada, con su modelo real, debe encontrar los documentos correctos."""
 
-import io
 import os
 import re
 import sys
@@ -63,34 +62,3 @@ def test_elige_la_frase_que_responde(pagina):
         pagina.get_by_role("button", name="Enviar").click()
         respuesta = pagina.locator(".mensaje.sistema:not(.escribiendo)").nth(n - 1)
         assert esperado in respuesta.inner_text(timeout=60_000)
-
-
-def test_lee_un_pdf(pagina):
-    from pypdf import PdfWriter
-    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
-
-    pdf = PdfWriter()
-    hoja = pdf.add_blank_page(300, 200)
-    fuente = DictionaryObject(
-        {
-            NameObject("/Type"): NameObject("/Font"),
-            NameObject("/Subtype"): NameObject("/Type1"),
-            NameObject("/BaseFont"): NameObject("/Helvetica"),
-        }
-    )
-    hoja[NameObject("/Resources")] = DictionaryObject(
-        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): fuente})}
-    )
-    contenido = DecodedStreamObject()
-    contenido.set_data(b"BT /F1 12 Tf 20 100 Td (Contrato numero 77) Tj ET")
-    hoja[NameObject("/Contents")] = contenido
-    memoria = io.BytesIO()
-    pdf.write(memoria)
-    secciones = pagina.evaluate(
-        """async (bytes) => {
-            const { leer } = await import(new URL("motor/lectores.js", document.baseURI));
-            return leer("a.pdf", new Uint8Array(bytes));
-        }""",
-        list(memoria.getvalue()),
-    )
-    assert secciones == [{"texto": "Contrato numero 77", "ubicacion": "pág. 1"}]

@@ -3,8 +3,6 @@
 import { strFromU8, unzipSync } from "../vendor/fflate.js";
 import { filasATexto, leerCSV } from "./calculos.js";
 
-const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build";
-
 function decodificar(datos) {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(datos);
@@ -92,17 +90,9 @@ function html(datos) {
 }
 
 async function pdf(datos) {
-  let pdfjs;
-  try {
-    pdfjs = await import(`${PDFJS}/pdf.min.mjs`);
-  } catch {
-    throw new Error("no se pudo cargar el lector de PDF. Revisa tu conexión.");
-  }
-  // Un worker de otro dominio solo se admite a través de un módulo propio.
-  const codigo = new Blob([`import "${PDFJS}/pdf.worker.min.mjs";`], { type: "text/javascript" });
-  pdfjs.GlobalWorkerOptions.workerPort ??= new Worker(URL.createObjectURL(codigo), {
-    type: "module",
-  });
+  // Pesa más de 1 MB: solo se carga al abrir el primer PDF.
+  const pdfjs = await import("../vendor/pdf.js");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdf.worker.js", import.meta.url).href;
   const documento = await pdfjs.getDocument({ data: datos }).promise;
   const paginas = [];
   for (let n = 1; n <= documento.numPages; n++) {
@@ -126,7 +116,6 @@ export async function leer(nombre, datos) {
   try {
     secciones = await lector(datos);
   } catch (e) {
-    if (e.message?.startsWith("no se pudo")) throw new Error(`${nombre}: ${e.message}`);
     if (e.name === "PasswordException") throw new Error(`${nombre}: está protegido con contraseña.`);
     throw new Error(`${nombre}: el archivo está dañado o no es .${extension}.`);
   }
