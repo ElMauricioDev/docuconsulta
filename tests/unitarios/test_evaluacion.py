@@ -47,7 +47,7 @@ def test_comparar_avisa_si_falta_un_documento(asistente, coleccion):
 
 def test_juez_acota_los_puntajes(asistente, llm):
     llm.respuestas = ['{"fidelidad": 9, "relevancia": "4", "completitud": 0}']
-    puntajes = juzgar(asistente, "p", Respuesta("r", [], "p"), "ref")
+    puntajes = juzgar(asistente, "p", Respuesta("r", []), "ref")
     assert puntajes == {"fidelidad": 5, "relevancia": 4, "completitud": 1}
 
 
@@ -55,4 +55,4 @@ def test_juez_acota_los_puntajes(asistente, llm):
 def test_juez_con_salida_invalida(asistente, llm, salida):
     llm.respuestas = [salida]
     with pytest.raises(ErrorModelo):
-        juzgar(asistente, "p", Respuesta("r", [], "p"), "")
+        juzgar(asistente, "p", Respuesta("r", []), "")

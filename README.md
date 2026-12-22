@@ -16,7 +16,7 @@ El proyecto generaliza un laboratorio de RAG que trabajaba con 12 textos de epid
 - Colecciones independientes que se conservan al cerrar la aplicación.
 - Detección de archivos duplicados y reemplazo de versiones anteriores.
 - Seis estrategias de búsqueda, que se pueden comparar con tus propias preguntas.
-- Conversación con memoria: entiende preguntas de seguimiento como «¿y en 2023?».
+- Conversación con memoria: usa las tres preguntas anteriores para entender otras como «¿y en 2023?».
 - Citas que apuntan al documento y, si existe, a la página u hoja.
 - Tutorial con datos de ejemplo y documentación dentro de la propia aplicación.
 
@@ -25,7 +25,7 @@ El proyecto generaliza un laboratorio de RAG que trabajaba con 12 textos de epid
 ```mermaid
 flowchart LR
     A[Archivo] --> B[Extraer texto] --> C[Dividir en fragmentos] --> D[(ChromaDB)]
-    P[Pregunta] --> R[Reescribir si es de seguimiento] --> V[Búsqueda vectorial]
+    P[Pregunta] --> R[Añadir preguntas anteriores] --> V[Búsqueda vectorial]
     R --> L[Búsqueda léxica BM25]
     D --> V
     D --> L

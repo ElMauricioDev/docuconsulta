@@ -33,22 +33,27 @@ def test_sin_documentos_no_consulta_al_modelo(asistente, llm):
     assert llm.recibidos == []
 
 
-def test_una_pregunta_de_seguimiento_se_reescribe_para_buscar(asistente, coleccion, llm):
-    llm.respuestas = ["¿En qué ciudad está el volcán Misti?"]
-    historial = [Mensaje("user", "Háblame del Misti"), Mensaje("assistant", "Es un volcán.")]
-    r = asistente.preguntar(coleccion, "¿Y dónde está?", historial)
-    assert r.consulta == "¿En qué ciudad está el volcán Misti?"
-    assert r.fuentes[0].fragmento.documento == "volcanes.txt"
-    enviados = llm.recibidos[-1]
-    assert [m["role"] for m in enviados] == ["system", "user", "assistant", "user"]
-    assert enviados[-1]["content"].endswith("¿Y dónde está?")
+def conversacion(*preguntas):
+    return [m for p in preguntas for m in (Mensaje("user", p), Mensaje("assistant", "Sí."))]
 
 
-@pytest.mark.parametrize("salida", ["", "x" * 500])
-def test_si_la_reescritura_falla_usa_la_pregunta_original(asistente, coleccion, llm, salida):
-    llm.respuestas = [salida]
-    r = asistente.preguntar(coleccion, "¿Y los gatos?", [Mensaje("user", "Hola")])
-    assert r.consulta == "¿Y los gatos?"
+def test_una_pregunta_de_seguimiento_busca_con_las_anteriores(asistente, coleccion, llm):
+    r = asistente.preguntar(coleccion, "¿Y dónde?", conversacion("Háblame del volcán Misti"))
+    assert "volcanes.txt" in [f.fragmento.documento for f in r.fuentes[:2]]
+    assert llm.recibidos[-1][-1]["content"].endswith(
+        "Antes pregunté: Háblame del volcán Misti\nAhora responde: ¿Y dónde?"
+    )
+
+
+def test_al_cambiar_de_tema_encuentra_el_documento_nuevo(asistente, coleccion):
+    previas = conversacion("Háblame del volcán Misti", "¿Qué ciudad domina el volcán?")
+    r = asistente.preguntar(coleccion, "¿Cuánto duermen los gatos?", previas)
+    assert "gatos.txt" in [f.fragmento.documento for f in r.fuentes[:2]]
+
+
+def test_una_pregunta_hace_una_sola_llamada_al_modelo(asistente, coleccion, llm):
+    asistente.preguntar(coleccion, "¿Y dónde?", conversacion("Háblame del Misti"))
+    assert len(llm.recibidos) == 1
 
 
 def test_precargar_usa_los_tres_modelos(asistente, llm):
@@ -56,9 +61,9 @@ def test_precargar_usa_los_tres_modelos(asistente, llm):
     assert len(llm.recibidos) == 1
 
 
-def test_limita_el_historial(asistente, coleccion, llm):
-    asistente.preguntar(coleccion, "gatos", [Mensaje("user", f"m{i}") for i in range(50)])
-    assert len(llm.recibidos[-1]) == 1 + 6 + 1
+def test_recuerda_solo_las_ultimas_preguntas(asistente, coleccion, llm):
+    asistente.preguntar(coleccion, "gatos", conversacion("uno", "dos", "tres", "cuatro"))
+    assert "Antes pregunté: dos tres cuatro\n" in llm.recibidos[-1][-1]["content"]
 
 
 def test_configuracion_desde_el_entorno(monkeypatch):

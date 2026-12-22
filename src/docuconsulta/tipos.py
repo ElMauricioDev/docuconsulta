@@ -69,5 +69,4 @@ class Mensaje:
 class Respuesta:
     texto: str
     fuentes: list[Resultado]
-    consulta: str
     citadas: list[int] = field(default_factory=list)
