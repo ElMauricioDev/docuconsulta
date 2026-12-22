@@ -1,8 +1,17 @@
 # DocuConsulta
 
-DocuConsulta responde preguntas sobre tus propios documentos e indica de qué fragmento sale cada dato. Subes archivos, los organizas en colecciones y conversas con ellos desde el navegador, la línea de comandos o una API REST.
+DocuConsulta responde preguntas sobre tus propios documentos e indica de qué fragmento sale cada dato. Subes archivos, los organizas en colecciones y conversas con ellos.
 
-Todo se ejecuta en tu equipo: los documentos y las preguntas no se envían a servicios externos. Se necesita internet para instalar las librerías y descargar los modelos la primera vez. Después funciona sin conexión.
+**Pruébalo en línea: <https://elmauriciodev.github.io/docuconsulta/>**
+
+Hay dos versiones con la misma interfaz. En ambas, los documentos y las preguntas se quedan en tu equipo.
+
+| | En línea | Instalada |
+|---|---|---|
+| Respuestas | Copia la frase del documento que responde | Las redacta un modelo de lenguaje local |
+| Búsqueda | Por significado, por palabras e híbrida | Además, reordenamiento, expansión y HyDE |
+| Dónde se ejecuta | En el navegador de quien la visita | En tu equipo, con API y línea de comandos |
+| Requisitos | Un navegador actual | Python y Ollama, que instala `iniciar.bat` |
 
 ## De qué trata
 
@@ -18,7 +27,9 @@ El proyecto generaliza un laboratorio de RAG que trabajaba con 12 textos de epid
 - Seis estrategias de búsqueda, que se pueden comparar con tus propias preguntas.
 - Conversación con memoria: usa las tres preguntas anteriores para entender otras como «¿y en 2023?».
 - Citas que apuntan al documento y, si existe, a la página u hoja.
+- Resaltado de la frase del documento que respalda la respuesta.
 - Tutorial con datos de ejemplo y documentación dentro de la propia aplicación.
+- Tema claro y oscuro, y diseño adaptado a teléfonos.
 
 ## Cómo funciona
 
@@ -44,6 +55,16 @@ flowchart LR
 | `expansion` | Busca también con varias reformulaciones de la pregunta | Sí |
 | `hyde` | Busca también con una respuesta hipotética | Sí |
 
+### Versión en línea
+
+La página está formada solo por archivos estáticos en GitHub Pages. No hay un servidor que se apague por falta de uso: el navegador lee los archivos, los guarda en IndexedDB y ejecuta el modelo `multilingual-e5-small` con WebAssembly.
+
+- La primera visita descarga unos 120 MB del modelo desde Hugging Face y los conserva. Mientras tanto, o si ese servicio falla, busca por palabras exactas.
+- El lector de PDF se descarga de jsDelivr al abrir el primer PDF.
+- Las colecciones pertenecen a ese navegador. Si se borran los datos de navegación, se pierden.
+
+Con la colección de ejemplo obtiene un MRR de 0.81 en la búsqueda híbrida y 0.86 por significado, casi igual que la versión instalada.
+
 ## Herramientas
 
 | Herramienta | Uso en el proyecto |
@@ -52,12 +73,15 @@ flowchart LR
 | [ChromaDB](https://www.trychroma.com) | Base de datos vectorial persistente, con índice HNSW y distancia coseno |
 | [Sentence Transformers](https://sbert.net) | Embeddings (`multilingual-e5-small`) y reordenamiento (`mmarco-mMiniLMv2-L12-H384-v1`), ambos multilingües |
 | [Ollama](https://ollama.com) | Ejecuta localmente el modelo de lenguaje (`llama3.2`) |
-| [Gradio](https://www.gradio.app) | Interfaz web |
+| [Preact](https://preactjs.com) y CSS | Interfaz web, sin proceso de compilación |
+| [Transformers.js](https://huggingface.co/docs/transformers.js) | Modelo de búsqueda dentro del navegador |
+| [PDF.js](https://mozilla.github.io/pdf.js/) y [fflate](https://github.com/101arrowz/fflate) | Lectura de PDF, Word y Excel en el navegador |
+| GitHub Pages y GitHub Actions | Publicación y verificación automáticas |
 | [FastAPI](https://fastapi.tiangolo.com) y Uvicorn | API REST y servidor |
 | pypdf, python-docx, openpyxl, Beautiful Soup | Lectura de PDF, Word, Excel y HTML |
-| NumPy, pandas, Matplotlib | Índice BM25, métricas, tablas y gráficas |
+| NumPy | Índice BM25 y métricas |
 | pydantic-settings | Configuración validada |
-| pytest y Ruff | Pruebas y revisión de estilo |
+| pytest, Hypothesis, Playwright y Ruff | Pruebas y revisión de estilo |
 
 La búsqueda BM25, la división de textos y la fusión de resultados están implementadas en el proyecto, sin un *framework* de RAG, para poder probarlas y medirlas por separado.
 
@@ -96,11 +120,11 @@ En Linux o macOS, activa el entorno con `source .venv/bin/activate` e instala Ol
 
 La aplicación se abre en <http://127.0.0.1:7860>.
 
-| Pestaña | Contenido |
+| Sección | Contenido |
 |---|---|
+| Inicio | Qué hace el sistema y acceso al ejemplo |
 | Conversación | Preguntas, respuestas con citas y fuentes |
-| Colecciones | Crear y eliminar grupos de documentos |
-| Documentos | Subir, ver y eliminar archivos |
+| Biblioteca | Colecciones y sus documentos |
 | Evaluación | Comparar formas de búsqueda y puntuar respuestas |
 | Tutorial | Recorrido guiado con una colección de ejemplo |
 | Documentación | Formatos, opciones, métricas y problemas frecuentes |
@@ -108,10 +132,10 @@ La aplicación se abre en <http://127.0.0.1:7860>.
 ### Línea de comandos
 
 ```powershell
-docuconsulta cargar "Epidemiología" src/docuconsulta/recursos/epidemiologia
+docuconsulta cargar "Epidemiología" src/docuconsulta/web/recursos/epidemiologia
 docuconsulta preguntar "Epidemiología" "¿Cuántos casos de dengue hubo en Loreto?"
 docuconsulta buscar "Epidemiología" "resistencia a cloroquina" --estrategia lexica
-docuconsulta evaluar "Epidemiología" src/docuconsulta/recursos/epidemiologia-preguntas.csv
+docuconsulta evaluar "Epidemiología" src/docuconsulta/web/recursos/epidemiologia-preguntas.csv
 docuconsulta colecciones
 ```
 
@@ -129,7 +153,10 @@ La documentación interactiva está en <http://127.0.0.1:7860/docs>.
 | `GET`, `POST /api/colecciones/{id}/documentos` | Lista o sube documentos |
 | `DELETE /api/colecciones/{id}/documentos/{doc}` | Elimina un documento |
 | `POST /api/colecciones/{id}/buscar` | Devuelve los fragmentos relevantes |
-| `POST /api/colecciones/{id}/preguntar` | Responde con fuentes y citas |
+| `POST /api/colecciones/{id}/preguntar` | Responde con fuentes y citas; con `/flujo`, por partes |
+| `POST /api/colecciones/{id}/evaluar` | Compara estrategias con un CSV de preguntas |
+| `POST /api/colecciones/{id}/juzgar` | Responde y puntúa la respuesta |
+| `POST /api/ejemplo` | Carga la colección de ejemplo |
 
 ## Configuración
 
@@ -145,7 +172,7 @@ Copia `.env.example` como `.env` y cambia los valores que necesites. Los más ú
 
 ## Evaluación
 
-Prepara un CSV con las columnas `pregunta` y `documento`, donde `documento` es el nombre del archivo que contiene la respuesta (si son varios, sepáralos con `;`). Puedes usarlo en la pestaña **Evaluación** o con `docuconsulta evaluar`.
+Prepara un CSV con las columnas `pregunta` y `documento`, donde `documento` es el nombre del archivo que contiene la respuesta (si son varios, sepáralos con `;`). Puedes usarlo en la sección **Evaluación** o con `docuconsulta evaluar`.
 
 - **Recall:** proporción de documentos esperados que aparecen en los resultados.
 - **MRR:** qué tan arriba aparece el primer documento correcto. Vale 1 si siempre es el primero.
@@ -176,19 +203,21 @@ Son pocos datos: una sola pregunta puede mover el MRR hasta 0.033. Repite la med
 pytest                       # todas, excepto calidad
 pytest tests/seguridad       # un solo tipo
 pytest tests/calidad         # con los modelos reales
+node --test tests/web/*.test.js
 ```
 
 | Tipo | Qué comprueba |
 |---|---|
 | `unitarios` | Cada módulo por separado |
-| `integracion` | Base de datos, API, consola e interfaz trabajando juntas; que la documentación coincida con el sistema |
+| `integracion` | Base de datos, API y consola trabajando juntas; que el motor del navegador calcule lo mismo que el de Python; que la documentación coincida con el sistema |
 | `propiedades` | Reglas que deben cumplirse con miles de entradas generadas al azar |
-| `seguridad` | Nombres de archivo maliciosos, contenido activo, instrucciones ocultas en documentos y límites |
-| `extremo_a_extremo` | Recorrido completo contra el servidor real, incluido un cierre forzado |
+| `seguridad` | Nombres de archivo maliciosos, acceso desde otras páginas, instrucciones ocultas en documentos y límites |
+| `extremo_a_extremo` | Recorridos contra el servidor real, incluido un cierre forzado, y en un navegador con ambas versiones |
+| `web` | Funciones propias del motor del navegador |
 | `rendimiento` | Velocidad, latencia y consultas simultáneas |
 | `calidad` | Que la búsqueda encuentre los documentos correctos con los modelos reales |
 
-Salvo las de calidad, las pruebas sustituyen los modelos y no necesitan Ollama ni internet. GitHub Actions las ejecuta todas en cada cambio, en Linux y Windows.
+Salvo las de calidad, las pruebas sustituyen los modelos y no necesitan Ollama ni internet. Las del navegador usan Chrome o Edge. GitHub Actions las ejecuta todas en cada cambio, en Linux y Windows, y solo publica la página si pasan.
 
 ### Rendimiento
 
@@ -224,17 +253,21 @@ src/docuconsulta/
   recuperacion.py     Estrategias de búsqueda
   asistente.py        Respuestas con citas y memoria
   evaluacion.py       Métricas y comparación
-  api.py              API REST
-  interfaz.py         Interfaz web
+  api.py              API REST y servidor de la interfaz
   cli.py              Línea de comandos
-  recursos/           Tutorial, documentación y colección de ejemplo
+  web/                Interfaz; también es la página publicada
+    vistas/           Una por sección
+    motor/            Conexión con la API y motor del navegador
+    recursos/         Documentación y colección de ejemplo
+    vendor/           Librerías y tipografías de terceros
 tests/                Pruebas, una carpeta por tipo
-.github/workflows/    Verificación automática
+.github/workflows/    Verificación y publicación automáticas
 ```
 
 ## Limitaciones
 
-- No hay usuarios ni contraseñas. Por eso el servidor solo acepta conexiones del propio equipo; no lo expongas a una red sin añadir autenticación.
+- La versión en línea no redacta: muestra la frase más cercana a la pregunta, que no siempre es la respuesta.
+- La versión instalada no tiene usuarios ni contraseñas. Por eso el servidor solo acepta conexiones del propio equipo; no lo expongas a una red sin añadir autenticación.
 - Los PDF escaneados necesitan OCR previo.
 - Las colecciones que se consultan permanecen en memoria mientras el servidor está abierto.
 - El modelo puede equivocarse aunque cite una fuente. Verifica los datos importantes en el fragmento citado.

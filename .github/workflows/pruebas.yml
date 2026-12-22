@@ -30,6 +30,16 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: node --test tests/web/*.test.js
+
   pruebas:
     name: pruebas (${{ matrix.sistema }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.sistema }}
@@ -112,3 +122,24 @@ jobs:
           Write-Output $salida
           if ($codigo -ne 1 -or $salida -notmatch "Entorno virtual: falta") { exit 1 }
           exit 0
+
+  # La página solo se actualiza si todo lo anterior pasa.
+  publicar:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [estilo, web, pruebas, rendimiento, calidad, iniciador]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: src/docuconsulta/web
+      - id: despliegue
+        uses: actions/deploy-pages@v5
