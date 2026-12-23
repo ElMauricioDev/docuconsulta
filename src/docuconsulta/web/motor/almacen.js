@@ -56,6 +56,14 @@ async function borrarPorIndice(almacen, indice, clave) {
   claves.forEach((c) => almacen.delete(c));
 }
 
+/** Guarda una colección completa: o entra entera, o no entra nada. */
+export const guardarColeccion = (coleccion, documentos, fragmentos) =>
+  transaccion(["colecciones", "documentos", "fragmentos"], "readwrite", (c, docs, frags) => {
+    c.put(coleccion);
+    documentos.forEach((d) => docs.put(d));
+    fragmentos.forEach((f) => frags.put(f));
+  });
+
 /** Guarda el documento y quita su versión anterior en una sola transacción. */
 export const reemplazarDocumento = (documento, fragmentos, anteriores) =>
   transaccion(["documentos", "fragmentos"], "readwrite", async (docs, frags) => {

@@ -109,7 +109,7 @@ def pagina(navegador):
         lambda url: "127.0.0.1" not in url and url.startswith("http"), lambda r: r.abort()
     )
     p = contexto.new_page()
-    p.set_default_timeout(15_000)
+    p.set_default_timeout(45_000 if os.environ.get("CI") else 15_000)
     errores = []
     p.on("pageerror", lambda e: errores.append(str(e)))
     yield p

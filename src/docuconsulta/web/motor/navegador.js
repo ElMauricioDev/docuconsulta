@@ -11,6 +11,23 @@ const CANDIDATOS = 20;
 const LOTE = 8;
 
 const resultado = (fragmento, puntaje) => ({ fragmento, puntaje });
+/** Lee un archivo y lo divide en fragmentos, todavía sin guardarlo. */
+async function preparar(coleccion, nombre, datos, id) {
+  const secciones = await leer(nombre, datos);
+  const fragmentos = secciones
+    .flatMap((s) => dividir(s.texto).map((texto) => ({ texto, ubicacion: s.ubicacion })))
+    .map((f, i) => ({
+      ...f,
+      id: `${id}:${i}`,
+      coleccion,
+      doc_id: id,
+      documento: nombre,
+      posicion: i,
+      vector: null,
+    }));
+  return { documento: { id, coleccion, nombre, fragmentos: fragmentos.length }, fragmentos };
+}
+
 async function descargar(ruta) {
   const r = await fetch(`recursos/${ruta}`);
   if (!r.ok) throw new Error("No se pudieron descargar las colecciones incluidas.");
@@ -107,14 +124,14 @@ export class MotorNavegador {
     });
   }
 
-  async crearColeccion(titulo, incluida = "") {
+  async crearColeccion(titulo) {
     titulo = titulo.trim().replace(/\s+/g, " ").slice(0, 100);
     if (!titulo) throw new Error("La colección necesita un nombre.");
     const existentes = await almacen.listar("colecciones");
     if (existentes.some((c) => !c.eliminada && c.titulo === titulo)) {
       throw new Error(`Ya existe la colección «${titulo}».`);
     }
-    const nueva = { id: crypto.randomUUID(), titulo, incluida, eliminada: "" };
+    const nueva = { id: crypto.randomUUID(), titulo, incluida: "", eliminada: "" };
     await almacen.guardar("colecciones", [nueva]);
     return nueva;
   }
@@ -170,19 +187,7 @@ export class MotorNavegador {
     const igual = docs.find((d) => d.id === id);
     if (igual) return { documento: igual, estado: "duplicado" };
 
-    const secciones = await leer(archivo.name, datos);
-    const fragmentos = secciones
-      .flatMap((s) => dividir(s.texto).map((texto) => ({ texto, ubicacion: s.ubicacion })))
-      .map((f, i) => ({
-        ...f,
-        id: `${id}:${i}`,
-        coleccion,
-        doc_id: id,
-        documento: archivo.name,
-        posicion: i,
-        vector: null,
-      }));
-    const documento = { id, coleccion, nombre: archivo.name, fragmentos: fragmentos.length };
+    const { documento, fragmentos } = await preparar(coleccion, archivo.name, datos, id);
     const anteriores = docs.filter((d) => d.nombre === archivo.name).map((d) => d.id);
     await almacen.reemplazarDocumento(documento, fragmentos, anteriores);
     this.#cache.delete(coleccion);
@@ -223,11 +228,22 @@ export class MotorNavegador {
     const archivos = await Promise.all(
       documentos.map(async (nombre) => {
         const r = await descargar(`${carpeta}/${nombre}`);
-        return new File([await r.blob()], nombre);
+        return { nombre, datos: new Uint8Array(await r.arrayBuffer()) };
       }),
     );
-    destino ??= await this.crearColeccion(titulo, carpeta);
-    for (const archivo of archivos) await this.subir(destino.id, archivo);
+    if (destino) {
+      for (const { nombre, datos } of archivos) await this.subir(destino.id, new File([datos], nombre));
+      return;
+    }
+    const nueva = { id: crypto.randomUUID(), titulo, incluida: carpeta, eliminada: "" };
+    const listos = await Promise.all(
+      archivos.map(async ({ nombre, datos }) => preparar(nueva.id, nombre, datos, await huella(datos))),
+    );
+    await almacen.guardarColeccion(
+      nueva,
+      listos.map((l) => l.documento),
+      listos.flatMap((l) => l.fragmentos),
+    );
   }
 
   reponerIncluidas = () => this.#instalar(true);
